@@ -10,7 +10,16 @@ Walking is free. Every push costs one drop of blood.
 The rules, the solver and the level generator are written in
 [Blood](https://github.com/anomalyco/blood), pinned to version **0.0.28**.
 
-## Play
+**[Play it in the browser](https://felipebossolani.github.io/coffinated/)**
+
+## Where Blood runs
+
+Every rule, the undo, the vial, the solver and its proof are Blood, compiled to WebAssembly
+(`web/game.wasm`) and run by the browser. The level generator is the same Blood code, compiled as a
+native program. Plain JavaScript draws, plays sound, reads input and holds the copy; it decides no
+rule. Node is only used by the tools and tests, never by the game.
+
+## Run it locally
 
 You need Node 22 or later. The compiled engine and the levels are in the repository.
 

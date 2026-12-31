@@ -33,7 +33,8 @@ Choices the brief left open. Each one took the simplest option that is easy to u
 - Fonts come from the system. Nothing is downloaded, and every accent is covered.
 - The best result of each day is kept in `localStorage`. The game works without it.
 
-## Left for publishing
+## Publishing
 
-- `og:image` is a relative address. Social networks need an absolute one, which depends on where
-  the page is hosted.
+- GitHub Pages serves `web/` as it is, from a workflow that first proves every shipped level again
+  with the shipped engine. It does not rebuild the engine, so it needs no Blood toolchain.
+- The browser tests need Chrome and run locally, not in that workflow.

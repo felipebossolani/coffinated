@@ -10,7 +10,16 @@ amanhecer. Andar é de graça. Cada empurrão custa uma gota de sangue.
 As regras, o solver e o gerador de fases são escritos em
 [Blood](https://github.com/anomalyco/blood), fixado na versão **0.0.28**.
 
-## Jogar
+**[Jogue no navegador](https://felipebossolani.github.io/coffinated/?lang=pt-BR)**
+
+## Onde o Blood roda
+
+Todas as regras, o desfazer, o frasco, o solver e a prova são Blood, compilado para WebAssembly
+(`web/game.wasm`) e executado pelo navegador. O gerador de fases é o mesmo código Blood, compilado
+como programa nativo. O JavaScript puro desenha, toca o som, lê os comandos e guarda os textos; ele
+não decide nenhuma regra. O Node só aparece nas ferramentas e nos testes, nunca no jogo.
+
+## Rodar localmente
 
 Você precisa do Node 22 ou mais novo. O motor compilado e as fases já estão no repositório.
 

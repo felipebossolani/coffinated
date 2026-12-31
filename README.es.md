@@ -10,7 +10,17 @@ amanecer. Caminar es gratis. Cada empujón cuesta una gota de sangre.
 Las reglas, el solver y el generador de niveles están escritos en
 [Blood](https://github.com/anomalyco/blood), fijado en la versión **0.0.28**.
 
-## Jugar
+**[Juega en el navegador](https://felipebossolani.github.io/coffinated/?lang=es)**
+
+## Dónde se ejecuta Blood
+
+Todas las reglas, el deshacer, el frasco, el solver y su prueba son Blood, compilado a WebAssembly
+(`web/game.wasm`) y ejecutado por el navegador. El generador de niveles es el mismo código Blood,
+compilado como programa nativo. El JavaScript puro dibuja, reproduce el sonido, lee los controles y
+guarda los textos; no decide ninguna regla. Node solo se usa en las herramientas y las pruebas,
+nunca en el juego.
+
+## Ejecutar en local
 
 Necesitas Node 22 o posterior. El motor compilado y los niveles ya están en el repositorio.
 
