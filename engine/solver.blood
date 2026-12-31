@@ -1,0 +1,157 @@
+/// The proof of the minimum: the vault as a `verify.Model`, walked breadth first.
+///
+/// The invariant is "the vault is not solved", so a violation carries a shortest solution and a
+/// proof means that the vault is impossible.
+namespace coffinated.solver
+
+/// States the shipped solver may explore before it gives up without an answer.
+pub const DEFAULT_MAX_STATES: u64 = 200000
+
+/// One push: where the vampire stands, and which way it goes.
+@derive(Copy, Eq, Show)
+pub struct Push {
+    pub stand: u64
+    pub dir: coffinated.board.Dir
+}
+
+/// `live` holds the tiles a coffin may be pushed onto. Without pruning it is the whole floor.
+pub struct VaultModel {
+    vault: coffinated.board.Vault
+    live: u64
+}
+
+/// The same coffins with the vampire on the smallest tile it can walk to, so that two standing
+/// points with no coffin between them are one state.
+@inline
+pub fn normalize(b: coffinated.board.Board, p: coffinated.board.Position) -> coffinated.board.Position {
+    coffinated.board.Position {
+        coffins: p.coffins,
+        vampire: coffinated.board.lowest(coffinated.rules.reach(b, p)),
+    }
+}
+
+/// Every tile from which a coffin alone on the board can still get to a crypt, found by pulling it
+/// back from each crypt. A coffin on any other tile, such as a corner, can never be saved: more
+/// coffins and a vampire that has to walk around only take options away.
+pub fn live_tiles(b: coffinated.board.Board) -> u64 {
+    let live = b.crypts
+    while true {
+        let next = live
+        for d in coffinated.board.DIRS {
+            // A coffin pushed `d` onto a live tile came from `from`, with the vampire behind it.
+            let from = b.shift(live, d.opposite()) & b.floor
+            let stand = b.shift(from, d.opposite()) & b.floor
+            next = next | b.shift(stand, d)
+        }
+        if next == live { return live }
+        live = next
+    }
+    live
+}
+
+impl verify.Model<coffinated.board.Position, Push> for VaultModel {
+    fn init(m: VaultModel, mut out: Vec<coffinated.board.Position>) {
+        out.push(normalize(m.vault.board, m.vault.start))
+    }
+
+    fn actions(m: VaultModel, s: coffinated.board.Position, mut out: Vec<Push>) {
+        let b = m.vault.board
+        let reach = coffinated.rules.reach(b, s)
+        for d in coffinated.board.DIRS {
+            // Tiles the vampire can stand on with a coffin right ahead and room behind it.
+            let landing = b.floor & (b.all ^ s.coffins) & m.live
+            let pushable = b.shift(landing, d.opposite()) & s.coffins
+            let stands = b.shift(pushable, d.opposite()) & reach
+            while stands != 0 {
+                let stand = coffinated.board.lowest(stands)
+                out.push(Push { stand, dir: d })
+                stands = stands ^ (1u64 << stand)
+            }
+        }
+    }
+
+    fn step(m: VaultModel, s: coffinated.board.Position, a: Push) -> Option<coffinated.board.Position> {
+        let b = m.vault.board
+        if coffinated.rules.reach(b, s) & (1u64 << a.stand) == 0 { return .None }
+        let from = coffinated.board.Position { coffins: s.coffins, vampire: a.stand }
+        match coffinated.rules.step(b, from, a.dir) {
+            .Pushed(to) => {
+                let landed = to.coffins & (b.all ^ s.coffins)
+                if landed & m.live == 0 { .None } else { .Some(normalize(b, to)) }
+            },
+            .Walked(_) => .None,
+            .Blocked => .None,
+        }
+    }
+
+    fn check(m: VaultModel, s: coffinated.board.Position, mut broken: Vec<verify.FailureId>) {
+        if coffinated.rules.is_solved(m.vault.board, s.coffins) {
+            broken.push(verify.FailureId.invariant("vault", .Custom("solved")))
+        }
+    }
+}
+
+pub enum Verdict {
+    /// A shortest solution, and the number of states explored to prove it.
+    Solved { pushes: Vec<Push>, states: u64 }
+    /// Every reachable state was explored and none is solved.
+    Impossible { states: u64 }
+    /// The search stopped early. This proves nothing.
+    Unproven { states: u64 }
+}
+
+@derive(Copy)
+pub struct Options {
+    pub prune: bool = true
+    pub max_states: u64 = DEFAULT_MAX_STATES
+}
+
+pub fn solve(vault: coffinated.board.Vault, options: Options) -> Verdict {
+    let live = if options.prune { live_tiles(vault.board) } else { vault.board.floor }
+    let spec = verify.spec<VaultModel, coffinated.board.Position, Push>(VaultModel { vault, live })
+    let found = spec.try_explore(.{ name: "vault", max_states: .Some(options.max_states) })
+    let states = found.space.states_len()
+    // A search that hit its limit is treated as no answer at all, even if it met a solution.
+    if states >= options.max_states { return .Unproven(states) }
+    match found.verdict {
+        .Violated { id, witness, .. } => match witness {
+            .Trace { steps, .. } => if id.kind == .Custom("solved") {
+                .Solved { pushes: steps.clone(), states }
+            } else {
+                .Unproven(states)
+            },
+            _ => .Unproven(states),
+        },
+        .Proved(_) => .Impossible(states),
+        _ => .Unproven(states),
+    }
+}
+
+/// The full step-by-step solution: the shortest walk to each push, then the push. `.None` if the
+/// pushes do not follow the rules.
+pub fn walkthrough(vault: coffinated.board.Vault, pushes: Vec<Push>) -> Option<Vec<coffinated.board.Dir>> {
+    let b = vault.board
+    let at = vault.start
+    let steps: Vec<coffinated.board.Dir> = []
+    for push in pushes {
+        let .Some(walk) = coffinated.rules.walk_to(b, at, push.stand) else { return .None }
+        for d in walk { steps.push(d) }
+        steps.push(push.dir)
+        let from = coffinated.board.Position { coffins: at.coffins, vampire: push.stand }
+        let .Pushed(to) = coffinated.rules.step(b, from, push.dir) else { return .None }
+        at = to
+    }
+    .Some(steps)
+}
+
+/// How often the coffin being pushed changes during a solution.
+pub fn switches(b: coffinated.board.Board, pushes: Vec<Push>) -> u64 {
+    let count: u64 = 0
+    let last: u64 = 0
+    for push in pushes {
+        let coffin = b.shift(1u64 << push.stand, push.dir)
+        if last != 0 && coffin != last { count += 1 }
+        last = b.shift(coffin, push.dir)
+    }
+    count
+}

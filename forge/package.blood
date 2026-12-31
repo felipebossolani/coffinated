@@ -1,0 +1,11 @@
+/// The command-line tool that turns the engine's levels into JSON for the web game.
+Package {
+    name: "forge"
+    src: "."
+    entry: "forge.main"
+    deps: [
+        Dep { name: "coffinated", source: .Path { path: "../engine" }, caps: [] }
+        Dep { name: "verify", source: .Blood, caps: [] }
+    ]
+    caps: [.Env, .Stdio]
+}

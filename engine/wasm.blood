@@ -1,0 +1,221 @@
+/// What JavaScript sees: handles, codes and numbers. No text ever leaves the module.
+///
+/// A handle is a `u64` that names one open session; 0 is never valid. Numbers wider than a byte are
+/// written little-endian. The layouts below are mirrored in `web/src/engine.js`.
+namespace coffinated.wasm
+
+pub const ABI: u32 = 1
+
+/// `cof_view` header: width, height, vampire tile, status, perfect, can undo, can redo, 0, then
+/// `u16` blood, capacity, spent, minimum and steps. One byte per tile follows: 1 wall, 2 crypt,
+/// 4 coffin.
+pub const VIEW_HEADER: u64 = 18
+
+/// `cof_solve` header: verdict, 3 zero bytes, `u32` states, `u16` pushes, `u16` steps, `u16`
+/// switches. One direction code per step follows.
+pub const SOLVE_HEADER: u64 = 14
+
+const PLAYED_BLOCKED: u32 = 0
+const PLAYED_WALKED: u32 = 1
+const PLAYED_PUSHED: u32 = 2
+
+const VERDICT_IMPOSSIBLE: u8 = 0
+const VERDICT_SOLVED: u8 = 1
+const VERDICT_UNPROVEN: u8 = 2
+const VERDICT_BAD_LEVEL: u8 = 3
+
+priv fn put_u16(mut out: [u8], at: u64, value: u64) {
+    let v = std.num.min(value, 0xffff)
+    out[at] = (v & 0xff).to_u8()
+    out[at + 1] = (v >> 8).to_u8()
+}
+
+priv fn put_u32(mut out: [u8], at: u64, value: u64) {
+    put_u16(mut out, at, value & 0xffff)
+    put_u16(mut out, at + 2, value >> 16)
+}
+
+priv fn read_vault(level: [u8]) -> Option<coffinated.board.Vault> {
+    try { .Some(coffinated.board.parse(level)?) } catch {
+        coffinated.board.VaultError.BadSize | coffinated.board.VaultError.Ragged
+        | coffinated.board.VaultError.OpenBorder | coffinated.board.VaultError.BadTile
+        | coffinated.board.VaultError.NoVampire | coffinated.board.VaultError.ManyVampires
+        | coffinated.board.VaultError.NoCoffins | coffinated.board.VaultError.CountMismatch => .None,
+    }
+}
+
+priv fn played_code(p: coffinated.session.Played) -> u32 {
+    match p {
+        .Blocked => PLAYED_BLOCKED,
+        .Walked => PLAYED_WALKED,
+        .Pushed => PLAYED_PUSHED,
+    }
+}
+
+priv fn status_code(s: coffinated.session.Status) -> u8 {
+    match s {
+        .Playing => 0,
+        .Cleared => 1,
+        .Sunrise => 2,
+    }
+}
+
+priv fn flag(on: bool) -> u8 { if on { 1 } else { 0 } }
+
+/// Copies `bytes` out if they fit and answers their size, or 0.
+priv fn send(bytes: Vec<u8>, mut out: [u8]) -> u32 {
+    if out.len() < bytes.len() { return 0 }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_u32()
+}
+
+priv fn view_bytes(s: coffinated.session.Session) -> Vec<u8> {
+    let b = s.vault.board
+    let out: Vec<u8> = Vec.filled(VIEW_HEADER + b.width() * b.height(), 0)
+    out[0] = b.width().to_u8()
+    out[1] = b.height().to_u8()
+    out[2] = b.full_index(s.now.vampire).to_u8()
+    out[3] = status_code(s.status())
+    out[4] = flag(s.is_perfect())
+    out[5] = flag(s.done.len() > 0)
+    out[6] = flag(s.undone.len() > 0)
+    let numbers: [u64; 5] = [s.blood, s.capacity, s.spent(), s.minimum, s.done.len()]
+    for i in 0..5 {
+        let v = std.num.min(numbers[i], 0xffff)
+        out[8 + i * 2] = (v & 0xff).to_u8()
+        out[9 + i * 2] = (v >> 8).to_u8()
+    }
+    for y in 0..b.height() {
+        for x in 0..b.width() {
+            let bit = b.bit_at(x, y)
+            let tile: u8 = 0
+            if b.floor & bit == 0 { tile = tile | 1 }
+            if b.crypts & bit != 0 { tile = tile | 2 }
+            if s.now.coffins & bit != 0 { tile = tile | 4 }
+            out[VIEW_HEADER + y * b.width() + x] = tile
+        }
+    }
+    out
+}
+
+priv fn step_bytes(s: coffinated.session.Session) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for m in s.done { out.push(m.dir.code()) }
+    out
+}
+
+@export("cof_abi")
+pub fn cof_abi() -> u32 { ABI }
+
+/// Opens a session on a level written in the text format, or answers 0.
+@export("cof_open")
+pub fn cof_open(level: [u8], minimum: u32, margin: u32) -> u64 {
+    let .Some(vault) = read_vault(level) else { return 0 }
+    let s = coffinated.session.Session.open(vault, minimum.to_u64(), margin.to_u64())
+    match std.hot.try_box_new<coffinated.session.Session>(move s) {
+        .Ok(handle) => handle,
+        .Err(_) => 0,
+    }
+}
+
+@export("cof_close")
+pub fn cof_close(handle: u64) -> u32 {
+    if std.hot.try_box_drop<coffinated.session.Session>(handle) { 1 } else { 0 }
+}
+
+@export("cof_move")
+pub fn cof_move(handle: u64, dir: u32) -> u32 {
+    let .Some(d) = coffinated.board.dir_of(dir.to_u64()) else { return PLAYED_BLOCKED }
+    std.hot.try_with_box_mut<coffinated.session.Session, u32>(handle) { mut s => played_code(s.move_to(d)) }
+        ?? PLAYED_BLOCKED
+}
+
+@export("cof_undo")
+pub fn cof_undo(handle: u64) -> u32 {
+    std.hot.try_with_box_mut<coffinated.session.Session, u32>(handle) { mut s =>
+        if s.undo() { 1 } else { 0 }
+    } ?? 0
+}
+
+@export("cof_redo")
+pub fn cof_redo(handle: u64) -> u32 {
+    std.hot.try_with_box_mut<coffinated.session.Session, u32>(handle) { mut s => played_code(s.redo()) }
+        ?? PLAYED_BLOCKED
+}
+
+@export("cof_restart")
+pub fn cof_restart(handle: u64) -> u32 {
+    std.hot.try_with_box_mut<coffinated.session.Session, u32>(handle) { mut s =>
+        s.restart()
+        1
+    } ?? 0
+}
+
+/// Writes the whole visible state and answers its size, or 0.
+@export("cof_view")
+pub fn cof_view(handle: u64, mut out: [u8]) -> u32 {
+    let bytes = std.hot.try_with_box<coffinated.session.Session, Vec<u8>>(handle) { s => view_bytes(s) } ?? []
+    send(bytes, mut out)
+}
+
+/// Writes one direction code per step on the current line of play and answers how many there are.
+@export("cof_steps")
+pub fn cof_steps(handle: u64, mut out: [u8]) -> u32 {
+    let bytes = std.hot.try_with_box<coffinated.session.Session, Vec<u8>>(handle) { s => step_bytes(s) } ?? []
+    send(bytes, mut out)
+}
+
+/// Proves the minimum of a level and writes the replayed solution. Answers the bytes written.
+@export("cof_solve")
+pub fn cof_solve(level: [u8], prune: u32, max_states: u32, mut out: [u8]) -> u32 {
+    if out.len() < SOLVE_HEADER { return 0 }
+    for i in 0..SOLVE_HEADER { out[i] = 0 }
+    out[0] = VERDICT_BAD_LEVEL
+    let .Some(vault) = read_vault(level) else { return SOLVE_HEADER.to_u32() }
+    match coffinated.solver.solve(vault, .{ prune: prune != 0, max_states: max_states.to_u64() }) {
+        .Impossible(states) => {
+            out[0] = VERDICT_IMPOSSIBLE
+            put_u32(mut out, 4, states)
+            SOLVE_HEADER.to_u32()
+        },
+        .Unproven(states) => {
+            out[0] = VERDICT_UNPROVEN
+            put_u32(mut out, 4, states)
+            SOLVE_HEADER.to_u32()
+        },
+        .Solved { pushes, states } => {
+            out[0] = VERDICT_UNPROVEN
+            put_u32(mut out, 4, states)
+            let .Some(steps) = coffinated.solver.walkthrough(vault, pushes) else { return SOLVE_HEADER.to_u32() }
+            if !coffinated.session.replay_clears(vault, steps, pushes.len()) { return SOLVE_HEADER.to_u32() }
+            let size = SOLVE_HEADER + steps.len()
+            if out.len() < size { return 0 }
+            out[0] = VERDICT_SOLVED
+            put_u16(mut out, 8, pushes.len())
+            put_u16(mut out, 10, steps.len())
+            put_u16(mut out, 12, coffinated.solver.switches(vault.board, pushes))
+            for i in 0..steps.len() { out[SOLVE_HEADER + i] = steps[i].code() }
+            size.to_u32()
+        },
+    }
+}
+
+/// Keeps every export in the module: a cdylib is rooted at one function and holds only what that
+/// function reaches.
+@export("cof_root")
+pub fn root(run: u32) -> u32 {
+    if run == 0xc0ff {
+        let none: [u8; 1] = [0]
+        let out: [u8; 1] = [0]
+        let h = cof_open(none, 0, 0)
+        let _ = cof_move(h, 0)
+        let _ = cof_undo(h)
+        let _ = cof_redo(h)
+        let _ = cof_restart(h)
+        let _ = cof_view(h, mut out)
+        let _ = cof_steps(h, mut out)
+        let _ = cof_solve(none, 0, 0, mut out)
+        let _ = cof_close(h)
+    }
+    cof_abi()
+}

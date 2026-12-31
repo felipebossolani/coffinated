@@ -1,0 +1,38 @@
+/// The five handmade vaults that teach the game. Names are keys into the translation files.
+namespace coffinated.handmade
+
+pub struct Handmade {
+    pub name_key: str
+    pub level: str
+    pub palette: u64
+}
+
+pub fn all() -> Vec<Handmade> {
+    [
+        Handmade {
+            name_key: "vault.first_push",
+            palette: 0,
+            level: "#######\n#..v..#\n#..c..#\n#.....#\n#..o..#\n#.....#\n#######",
+        },
+        Handmade {
+            name_key: "vault.two_beds",
+            palette: 0,
+            level: "#######\n#.....#\n#.c.o.#\n#..v..#\n#.o.c.#\n#.....#\n#######",
+        },
+        Handmade {
+            name_key: "vault.the_doorway",
+            palette: 1,
+            level: "#######\n#o...o#\n#.....#\n###.###\n#..c..#\n#.vc..#\n#.....#\n#######",
+        },
+        Handmade {
+            name_key: "vault.wrong_way",
+            palette: 1,
+            level: "########\n#..#...#\n#..c.o.#\n#.##.#.#\n#..cv..#\n#o.#...#\n#..#####\n########",
+        },
+        Handmade {
+            name_key: "vault.family_reunion",
+            palette: 2,
+            level: "########\n#o....o#\n#.#..#.#\n#..cc..#\n#..v...#\n#.#c.#.#\n#...o..#\n########",
+        },
+    ]
+}

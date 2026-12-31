@@ -1,0 +1,256 @@
+/// Makes vaults from a seed, with integers only: the same seed always gives the same vault.
+///
+/// A room is carved at random and its crypts are placed. Then the finished vault is walked
+/// backwards, pulling coffins out of their crypts, to find starting positions that are far from
+/// solved. That walk only suggests starts: the forward solver proves every one that is kept.
+namespace coffinated.generator
+
+/// Limits per candidate. They count states, not milliseconds, so a slow computer and a fast one
+/// make the same levels.
+pub const PULL_STATES: u64 = 30000
+pub const PROOF_STATES: u64 = 30000
+/// Rooms compared for each level, and rooms to try before a slot is given up.
+pub const ROOMS: u64 = 300
+pub const MAX_ROOMS: u64 = 6000
+/// Starting positions to try in each room.
+const STARTS: u64 = 6
+
+pub const MIN_PUSHES: u64 = 10
+
+pub struct Level {
+    pub vault: coffinated.board.Vault
+    pub measure: coffinated.difficulty.Measure
+    pub tier: coffinated.difficulty.Tier
+    pub steps: Vec<coffinated.board.Dir>
+    /// Rooms tried until this level was found.
+    pub rooms: u64
+}
+
+/// One pull: the vampire on `stand` steps back against `dir`, and the coffin ahead follows. It is
+/// the exact reverse of a push in direction `dir`.
+@derive(Copy, Eq)
+pub struct Pull {
+    pub stand: u64
+    pub dir: coffinated.board.Dir
+}
+
+@derive(Copy)
+pub struct PullModel {
+    board: coffinated.board.Board
+}
+
+impl verify.Model<coffinated.board.Position, Pull> for PullModel {
+    /// The solved vault, once for every separate area the vampire could have ended in.
+    fn init(m: PullModel, mut out: Vec<coffinated.board.Position>) {
+        let left = m.board.floor ^ m.board.crypts
+        while left != 0 {
+            let p = coffinated.board.Position {
+                coffins: m.board.crypts,
+                vampire: coffinated.board.lowest(left),
+            }
+            out.push(p)
+            left = left & (m.board.all ^ coffinated.rules.reach(m.board, p))
+        }
+    }
+
+    fn actions(m: PullModel, s: coffinated.board.Position, mut out: Vec<Pull>) {
+        let b = m.board
+        let reach = coffinated.rules.reach(b, s)
+        for d in coffinated.board.DIRS {
+            let stands = b.shift(s.coffins, d.opposite()) & reach & b.shift(reach, d)
+            while stands != 0 {
+                let stand = coffinated.board.lowest(stands)
+                out.push(Pull { stand, dir: d })
+                stands = stands ^ (1u64 << stand)
+            }
+        }
+    }
+
+    /// A pull is accepted only when the game's own push undoes it.
+    fn step(m: PullModel, s: coffinated.board.Position, a: Pull) -> Option<coffinated.board.Position> {
+        let b = m.board
+        let here = 1u64 << a.stand
+        let back = b.shift(here, a.dir.opposite()) & b.floor
+        if back == 0 { return .None }
+        let coffins = (s.coffins | here) & (b.all ^ b.shift(here, a.dir))
+        let before = coffinated.board.Position { coffins, vampire: coffinated.board.lowest(back) }
+        let after = coffinated.board.Position { coffins: s.coffins, vampire: a.stand }
+        if coffinated.rules.step(b, before, a.dir) != .Pushed(after) { return .None }
+        .Some(coffinated.solver.normalize(b, before))
+    }
+}
+
+/// A random tile of a mask that is not empty.
+priv fn pick_tile(mut rng: std.rand.Rng, mask: u64) -> u64 {
+    let rest = mask
+    for _ in 0..rng.below(mask.popcount()) { rest = rest & (rest - 1) }
+    coffinated.board.lowest(rest)
+}
+
+/// Carves one connected room, or `.None` when the walls leave too little floor.
+priv fn carve(mut rng: std.rand.Rng, coffins: u64) -> Option<coffinated.board.Board> {
+    let cols = 4 + rng.below(4)
+    let rows = cols + rng.below(10 - cols)
+    let b = coffinated.board.Board.blank(cols, rows)
+    b.floor = b.all
+    let pieces = cols * rows / 9 + rng.below(cols * rows / 9 + 1)
+    for _ in 0..pieces {
+        // A piece of wall, one to three tiles long, that may bend.
+        let tile = 1u64 << rng.below(cols * rows)
+        for _ in 0..(1 + rng.below(3)) {
+            b.floor = b.floor & (b.all ^ tile)
+            tile = b.shift(tile, coffinated.board.DIRS[rng.below(4)])
+        }
+    }
+    if b.floor == 0 { return .None }
+    b.floor = b.flood(1u64 << pick_tile(mut rng, b.floor), b.floor)
+    let room = crop(b)
+    if room.floor.popcount() < 12 + coffins * 4 || room.cols < 4 || room.rows < room.cols { return .None }
+    .Some(room)
+}
+
+/// The smallest board that holds the same floor, so that no vault is padded with solid wall.
+priv fn crop(b: coffinated.board.Board) -> coffinated.board.Board {
+    let (x0, y0, x1, y1) = bounds(b, b.floor)
+    let out = coffinated.board.Board.blank(x1 - x0 + 1, y1 - y0 + 1)
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if b.floor & b.bit_at(x, y) != 0 {
+                out.floor = out.floor | out.bit_at(x - x0 + 1, y - y0 + 1)
+            }
+        }
+    }
+    out
+}
+
+/// The first and last column and row, counted from 1, that hold a tile of `mask`.
+priv fn bounds(b: coffinated.board.Board, mask: u64) -> (u64, u64, u64, u64) {
+    let (x0, y0, x1, y1) = (b.cols, b.rows, 1u64, 1u64)
+    for y in 1..=b.rows {
+        for x in 1..=b.cols {
+            if mask & b.bit_at(x, y) != 0 {
+                x0 = std.num.min(x0, x)
+                y0 = std.num.min(y0, y)
+                x1 = std.num.max(x1, x)
+                y1 = std.num.max(y1, y)
+            }
+        }
+    }
+    (x0, y0, x1, y1)
+}
+
+/// Whether `m` belongs in a pack: long enough, with work for every coffin, and not just a string
+/// of single nudges.
+priv fn is_interesting(m: coffinated.difficulty.Measure, coffins: u64) -> bool {
+    m.pushes >= MIN_PUSHES && m.switches + 1 >= coffins && m.switches * 3 <= m.pushes * 2
+}
+
+/// Proves one start. Anything that is not a replayed, proven solution is dropped.
+priv fn prove(vault: coffinated.board.Vault, rooms: u64) -> Option<Level> {
+    let answer = coffinated.solver.solve(vault, .{ max_states: PROOF_STATES })
+    let .Solved { pushes, states } = answer else { return .None }
+    let .Some(steps) = coffinated.solver.walkthrough(vault, pushes) else { return .None }
+    if !coffinated.session.replay_clears(vault, steps, pushes.len()) { return .None }
+    let measure = coffinated.difficulty.Measure {
+        pushes: pushes.len(),
+        states,
+        switches: coffinated.solver.switches(vault.board, pushes),
+    }
+    .Some(Level { vault, measure, tier: coffinated.difficulty.tier(measure), steps, rooms })
+}
+
+/// The score a slot aims for. Easy and medium slots spread over their range; hard ones take the
+/// highest score they can find.
+priv fn aim(mut rng: std.rand.Rng, want: coffinated.difficulty.Tier) -> u64 {
+    match want {
+        .Easy => 55 + rng.below(coffinated.difficulty.MEDIUM_FROM - 55),
+        .Medium => coffinated.difficulty.MEDIUM_FROM
+            + rng.below(coffinated.difficulty.HARD_FROM - coffinated.difficulty.MEDIUM_FROM),
+        .Hard => 1000,
+    }
+}
+
+/// The best level of difficulty `want` among the rooms that `seed` leads to.
+pub fn generate(seed: u64, want: coffinated.difficulty.Tier) -> Option<Level> {
+    let rng = std.rand.seeded(seed)
+    let best: Option<Level> = .None
+    let best_miss: u64 = 0
+    let target = aim(mut rng, want)
+    for room in 0..MAX_ROOMS {
+        if room >= ROOMS && best.is_some() { return best }
+        let coffins = match want {
+            .Easy => 2 + rng.below(2),
+            .Medium => 2 + rng.below(3),
+            .Hard => 3 + rng.below(2),
+        }
+        let .Some(carved) = carve(mut rng, coffins) else { continue }
+        let b = carved
+        for _ in 0..coffins { b.crypts = b.crypts | (1u64 << pick_tile(mut rng, b.floor ^ b.crypts)) }
+
+        let spec = verify.spec<PullModel, coffinated.board.Position, Pull>(PullModel { board: b })
+        let space = spec.try_explore(.{ name: "pull", max_states: .Some(PULL_STATES) }).space
+        let count = space.states_len()
+        if count < 200 { continue }
+        // States come in order of distance from solved: search the far end for hard vaults and
+        // nearer for the others.
+        let (from, span) = match want {
+            .Easy => (count / 10, count / 2),
+            .Medium => (count / 2, count / 2),
+            .Hard => (count - count / 10, count / 10),
+        }
+        for _ in 0..STARTS {
+            let .Some(far) = space.get_cloned(from + rng.below(span)) else { continue }
+            if (far.coffins & b.crypts).popcount() * 3 > coffins { continue }
+            let vampire = pick_tile(mut rng, coffinated.rules.reach(b, far))
+            let start = coffinated.board.Position { coffins: far.coffins, vampire }
+            let .Some(level) = prove(coffinated.board.Vault { board: b, start }, room + 1) else { continue }
+            if level.tier != want || !is_interesting(level.measure, coffins) { continue }
+            let score = coffinated.difficulty.score(level.measure)
+            let miss = std.num.max(score, target) - std.num.min(score, target)
+            if best.is_none() || miss < best_miss {
+                best_miss = miss
+                best = .Some(level)
+            }
+        }
+    }
+    best
+}
+
+/// One of the eight mirrored and rotated views of a vault, read from the tile `(x, y)` of a
+/// `w` x `h` result.
+priv fn source(view_id: u64, w: u64, h: u64, x: u64, y: u64) -> (u64, u64) {
+    let fx = if view_id & 1 != 0 { w - 1 - x } else { x }
+    let fy = if view_id & 2 != 0 { h - 1 - y } else { y }
+    if view_id & 4 != 0 { (fy, fx) } else { (fx, fy) }
+}
+
+/// A text that is the same for every mirrored, rotated or shifted copy of a vault, and for every
+/// starting tile from which the vampire can do the same things.
+pub fn fingerprint(v: coffinated.board.Vault) -> str {
+    let b = v.board
+    let reach = coffinated.rules.reach(b, v.start)
+    let floor = b.flood(1u64 << v.start.vampire, b.floor)
+    let (x0, y0, x1, y1) = bounds(b, floor)
+    let best = ""
+    for view_id in 0..8 {
+        let turned = view_id & 4 != 0
+        let w = if turned { y1 - y0 + 1 } else { x1 - x0 + 1 }
+        let h = if turned { x1 - x0 + 1 } else { y1 - y0 + 1 }
+        let text = ""
+        for y in 0..h {
+            for x in 0..w {
+                let (sx, sy) = source(view_id, w, h, x, y)
+                let bit = b.bit_at(x0 + sx, y0 + sy)
+                let kind: u64 = 0
+                if floor & bit != 0 { kind = kind | 1 }
+                if b.crypts & bit != 0 { kind = kind | 2 }
+                if v.start.coffins & bit != 0 { kind = kind | 4 }
+                if reach & bit != 0 { kind = kind | 8 }
+                text.push_byte(('a' + kind.to_u8()) & 127)
+            }
+            text.push_byte('/')
+        }
+        if best.is_empty() || text < best { best = text }
+    }
+    best
+}

@@ -1,0 +1,51 @@
+/// Difficulty from what the solver measured, never from taste.
+namespace coffinated.difficulty
+
+@derive(Copy, Eq, Show)
+pub struct Measure {
+    /// Proven minimum number of pushes.
+    pub pushes: u64
+    /// States the solver explored.
+    pub states: u64
+    /// How often the coffin being pushed changes in the solution.
+    pub switches: u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum Tier {
+    Easy
+    Medium
+    Hard
+}
+
+pub fn Tier.code(t: Tier) -> u64 {
+    match t {
+        .Easy => 0,
+        .Medium => 1,
+        .Hard => 2,
+    }
+}
+
+/// The number of binary digits of `n`, so that states count by order of magnitude.
+priv fn digits(n: u64) -> u64 { 64 - n.leading_zeros() }
+
+/// Two points per push, five per change of coffin, three per doubling of the search space.
+pub fn score(m: Measure) -> u64 { m.pushes * 2 + m.switches * 5 + digits(m.states) * 3 }
+
+pub const MEDIUM_FROM: u64 = 80
+pub const HARD_FROM: u64 = 115
+
+pub fn tier(m: Measure) -> Tier {
+    let s = score(m)
+    if s >= HARD_FROM { .Hard } else if s >= MEDIUM_FROM { .Medium } else { .Easy }
+}
+
+/// Spare drops on top of the proven minimum: a half, a third or a quarter of it, at least 2.
+pub fn margin(t: Tier, pushes: u64) -> u64 {
+    let part = match t {
+        .Easy => pushes / 2,
+        .Medium => pushes / 3,
+        .Hard => pushes / 4,
+    }
+    std.num.max(part, 2)
+}

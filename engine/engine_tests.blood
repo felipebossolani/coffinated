@@ -1,0 +1,181 @@
+namespace coffinated.tests
+
+priv fn vault(text: str) -> coffinated.board.Vault fails { coffinated.board.VaultError } {
+    coffinated.board.parse(std.bytes.of_str(text))?
+}
+
+priv fn refuses(text: str, want: coffinated.board.VaultError) -> bool {
+    match try vault(text) {
+        .Ok(_) => false,
+        .Err(e) => e == want,
+    }
+}
+
+const OPEN_ROOM: str = "#######\n#..v..#\n#..c..#\n#.....#\n#..o..#\n#.....#\n#######"
+
+/// A random walled room for differential tests, always parseable.
+priv fn random_vault(mut t: std.Tape, coffins: u64) -> Option<coffinated.board.Vault> {
+    let cols = 3 + t.pick(3)
+    let rows = 3 + t.pick(3)
+    let b = coffinated.board.Board.blank(cols, rows)
+    b.floor = b.all
+    for i in 0..(cols * rows) {
+        if t.pick(5) == 0 { b.floor = b.floor ^ (1u64 << i) }
+    }
+    let used: u64 = 0
+    let placed: Vec<u64> = []
+    for _ in 0..(coffins * 2 + 1) {
+        let spots = b.floor & (b.all ^ used)
+        if spots == 0 { return .None }
+        let skip = t.pick(spots.popcount())
+        for _ in 0..skip { spots = spots & (spots - 1) }
+        let bit = 1u64 << coffinated.board.lowest(spots)
+        used = used | bit
+        placed.push(bit)
+    }
+    let boxes: u64 = 0
+    for i in 0..coffins {
+        boxes = boxes | placed[i]
+        b.crypts = b.crypts | placed[coffins + i]
+    }
+    let vampire = coffinated.board.lowest(placed[coffins * 2])
+    .Some(coffinated.board.Vault { board: b, start: coffinated.board.Position { coffins: boxes, vampire } })
+}
+
+test "Should_RenderTheSameText_When_ALevelIsParsed" {
+    for h in coffinated.handmade.all() {
+        let v = vault(h.level)?
+        assert coffinated.board.render(v.board, v.start) == h.level
+    }
+}
+
+test "Should_RefuseTheLevel_When_ItIsMalformed" {
+    assert refuses("##\n##", .BadSize)
+    assert refuses("#####\n#vco#\n####", .Ragged)
+    assert refuses("#####\n.vco#\n#####", .OpenBorder)
+    assert refuses("#####\n#vcx#\n#####", .BadTile)
+    assert refuses("#####\n#.co#\n#####", .NoVampire)
+    assert refuses("######\n#vvco#\n######", .ManyVampires)
+    assert refuses("#####\n#v..#\n#####", .NoCoffins)
+    assert refuses("######\n#vcoo#\n######", .CountMismatch)
+}
+
+test "Should_PushOneCoffin_When_ThereIsRoomBehindIt" {
+    let v = vault("######\n#vc.o#\n######")?
+    let .Pushed(to) = coffinated.rules.step(v.board, v.start, .Right) else { return assert false }
+    assert coffinated.board.render(v.board, to) == "######\n#.vco#\n######"
+}
+
+test "Should_Block_When_PushingIntoAWallOrAnotherCoffin" {
+    let wall = vault("#####\n#ovc#\n#####")?
+    assert coffinated.rules.step(wall.board, wall.start, .Right) == .Blocked
+    let pair = vault("########\n#vcc.oo#\n########")?
+    assert coffinated.rules.step(pair.board, pair.start, .Right) == .Blocked
+}
+
+test "Should_NeverPull_When_WalkingAwayFromACoffin" {
+    let v = vault("######\n#.vco#\n######")?
+    let .Walked(to) = coffinated.rules.step(v.board, v.start, .Left) else { return assert false }
+    assert to.coffins == v.start.coffins
+}
+
+test "Should_SpendOneDropPerPushAndNoneToWalk_When_Playing" {
+    let s = coffinated.session.Session.open(vault(OPEN_ROOM)?, 2, 1)
+    assert s.blood == 3
+    assert s.move_to(.Left) == .Walked
+    assert s.move_to(.Right) == .Walked
+    assert s.blood == 3
+    assert s.move_to(.Down) == .Pushed
+    assert s.blood == 2
+    assert s.move_to(.Down) == .Pushed
+    assert s.status() == .Cleared && s.is_perfect()
+}
+
+test "Should_EndAtSunriseAndRecoverWithUndo_When_TheVialIsEmpty" {
+    let s = coffinated.session.Session.open(vault(OPEN_ROOM)?, 1, 0)
+    assert s.move_to(.Down) == .Pushed
+    assert s.status() == .Sunrise
+    assert s.move_to(.Up) == .Blocked
+    assert s.undo()
+    assert s.status() == .Playing && s.blood == 1
+}
+
+test "Should_ReturnToTheExactState_When_UndoIsFollowedByRedo" (seed: u64, mut t: std.Tape) {
+    let s = coffinated.session.Session.open(vault(OPEN_ROOM)?, 4, 4)
+    for _ in 0..24 { let _ = s.move_to(coffinated.board.DIRS[t.pick(4)]) }
+    let before = s.clone()
+    let depth = t.pick(s.done.len() + 1)
+    for _ in 0..depth { assert s.undo() }
+    for _ in 0..depth { assert s.redo() != .Blocked }
+    assert s == before
+}
+
+test "Should_ReachTheSameState_When_TheSameInputsArePlayed" (seed: u64, mut t: std.Tape) {
+    let a = coffinated.session.Session.open(vault(OPEN_ROOM)?, 6, 6)
+    let b = a.clone()
+    for _ in 0..40 {
+        let d = coffinated.board.DIRS[t.pick(4)]
+        assert a.move_to(d) == b.move_to(d)
+    }
+    assert a == b
+    a.restart()
+    assert a.now == a.vault.start && a.blood == a.capacity
+}
+
+test "Should_ProveImpossible_When_NoSolutionExists" {
+    let boards: [str; 4] = [
+        // Coffin in a corner.
+        "#####\n#c.o#\n#.v.#\n#####",
+        // Coffin along a wall with the crypt off that wall.
+        "######\n#.c..#\n#.v..#\n#..o.#\n######",
+        // The vampire is walled off.
+        "#######\n#v#.co#\n#.#...#\n#######",
+        // A 2 x 2 block of coffins.
+        "######\n#cc..#\n#cc.v#\n#oooo#\n######",
+    ]
+    for text in boards {
+        for prune in [true, false] {
+            assert coffinated.solver.solve(vault(text)?, .{ prune }) is .Impossible(_)
+        }
+    }
+}
+
+test "Should_NotClaimAProof_When_TheStateBudgetRunsOut" {
+    let v = vault(coffinated.handmade.all()[4].level)?
+    assert coffinated.solver.solve(v, .{ max_states: 5 }) is .Unproven(_)
+}
+
+test "Should_ClearEveryHandmadeVault_When_TheProvenSolutionIsReplayed" {
+    for h in coffinated.handmade.all() {
+        let v = vault(h.level)?
+        let .Solved { pushes, .. } = coffinated.solver.solve(v, .{}) else { return assert false }
+        let .Some(steps) = coffinated.solver.walkthrough(v, pushes) else { return assert false }
+        assert coffinated.session.replay_clears(v, steps, pushes.len())
+    }
+}
+
+test "Should_FindTheSameMinimum_When_PruningIsTurnedOff" {
+    let solved: u64 = 0
+    let impossible: u64 = 0
+    let seed: u64 = 0
+    while seed < 1000 {
+        let t = std.tape.fresh(seed)
+        seed += 1
+        let .Some(v) = random_vault(mut t, 1 + seed % 3) else { continue }
+        let quick = coffinated.solver.solve(v, .{ prune: true })
+        let full = coffinated.solver.solve(v, .{ prune: false })
+        match (quick, full) {
+            (.Solved { pushes: a, .. }, .Solved { pushes: b, .. }) => {
+                assert a.len() == b.len()
+                solved += 1
+            },
+            (.Impossible(a), .Impossible(b)) => {
+                assert a <= b
+                impossible += 1
+            },
+            _ => assert false,
+        }
+    }
+    // Both answers must actually occur, or the comparison shows nothing.
+    assert solved > 40 && impossible > 40
+}

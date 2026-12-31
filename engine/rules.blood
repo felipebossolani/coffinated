@@ -1,0 +1,76 @@
+/// The rules of the vault. The game, the solver and the generator all move coffins through `step`;
+/// nothing else in the project decides what a push does.
+namespace coffinated.rules
+
+@derive(Copy, Eq, Show)
+pub enum Outcome {
+    Blocked
+    Walked { to: coffinated.board.Position }
+    Pushed { to: coffinated.board.Position }
+}
+
+/// One step of the vampire in direction `d`: into a wall is blocked, onto free floor is a walk, and
+/// into a coffin is a push, which needs free floor behind that one coffin.
+@inline
+pub fn step(b: coffinated.board.Board, p: coffinated.board.Position, d: coffinated.board.Dir) -> Outcome {
+    let ahead = b.shift(1u64 << p.vampire, d) & b.floor
+    if ahead == 0 { return .Blocked }
+    let vampire = coffinated.board.lowest(ahead)
+    if p.coffins & ahead == 0 {
+        return .Walked(coffinated.board.Position { coffins: p.coffins, vampire })
+    }
+    let behind = b.shift(ahead, d) & b.floor
+    if behind == 0 || p.coffins & behind != 0 { return .Blocked }
+    .Pushed(coffinated.board.Position { coffins: (p.coffins ^ ahead) | behind, vampire })
+}
+
+/// Every coffin rests on a crypt.
+@inline
+pub fn is_solved(b: coffinated.board.Board, coffins: u64) -> bool {
+    coffins & b.crypts == coffins
+}
+
+/// Every tile the vampire can walk to without pushing.
+@inline
+pub fn reach(b: coffinated.board.Board, p: coffinated.board.Position) -> u64 {
+    b.flood(1u64 << p.vampire, b.floor ^ p.coffins)
+}
+
+/// A shortest walk from the vampire's tile to tile `goal`, or `.None` when coffins are in the way.
+pub fn walk_to(
+    b: coffinated.board.Board,
+    p: coffinated.board.Position,
+    goal: u64,
+) -> Option<Vec<coffinated.board.Dir>> {
+    let free = b.floor ^ p.coffins
+    let target = 1u64 << goal
+    // Rings of tiles at distance 0, 1, 2, ... from the vampire.
+    let rings: Vec<u64> = [1u64 << p.vampire]
+    let seen = 1u64 << p.vampire
+    while seen & target == 0 {
+        let edge = rings[rings.len() - 1]
+        let next: u64 = 0
+        for d in coffinated.board.DIRS { next = next | b.shift(edge, d) }
+        next = next & free & (b.all ^ seen)
+        if next == 0 { return .None }
+        seen = seen | next
+        rings.push(next)
+    }
+    // Walk the rings back from the goal, always taking the first direction that works.
+    let back: Vec<coffinated.board.Dir> = []
+    let here = target
+    let ring = rings.len() - 1
+    while ring > 0 {
+        ring -= 1
+        for d in coffinated.board.DIRS {
+            let from = b.shift(here, d.opposite()) & rings[ring]
+            if from != 0 {
+                back.push(d)
+                here = from
+                break
+            }
+        }
+    }
+    back.reverse()
+    .Some(back)
+}

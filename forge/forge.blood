@@ -1,0 +1,132 @@
+/// `forge tutorial` prints the handmade vaults. `forge daily FROM TO SALT` prints the generated
+/// vaults for days `FROM` up to but not including `TO`. One JSON object per line.
+namespace forge
+
+@derive(std.Json)
+pub struct Entry {
+    /// Translation key of a handmade vault, or empty.
+    name_key: str
+    /// Day of the year of a generated vault, or 0.
+    day: u64
+    level: str
+    palette: u64
+    tier: u64
+    margin: u64
+    pushes: u64
+    states: u64
+    switches: u64
+    score: u64
+    /// The proven solution, one letter per step: u, r, d, l.
+    steps: str
+    fingerprint: str
+}
+
+const USAGE: str = "usage: forge tutorial | forge daily FROM TO SALT"
+
+/// Difficulty over ten days, so that hard vaults never come two days in a row.
+const WEEK: [coffinated.difficulty.Tier; 10] = [
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Hard,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Hard,
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Medium,
+]
+
+priv fn letters(steps: Vec<coffinated.board.Dir>) -> str {
+    let out = ""
+    for d in steps {
+        out.push(match d {
+            .Up => "u",
+            .Right => "r",
+            .Down => "d",
+            .Left => "l",
+        })
+    }
+    out
+}
+
+priv fn entry(
+    name_key: str,
+    day: u64,
+    palette: u64,
+    v: coffinated.board.Vault,
+    m: coffinated.difficulty.Measure,
+    steps: Vec<coffinated.board.Dir>,
+) -> Entry {
+    let tier = coffinated.difficulty.tier(m)
+    Entry {
+        name_key: name_key.clone(),
+        day,
+        level: coffinated.board.render(v.board, v.start),
+        palette,
+        tier: tier.code(),
+        margin: coffinated.difficulty.margin(tier, m.pushes),
+        pushes: m.pushes,
+        states: m.states,
+        switches: m.switches,
+        score: coffinated.difficulty.score(m),
+        steps: letters(steps),
+        fingerprint: coffinated.generator.fingerprint(v),
+    }
+}
+
+priv fn handmade(h: coffinated.handmade.Handmade) -> Option<Entry> {
+    let .Ok(v) = try coffinated.board.parse(std.bytes.of_str(h.level)) else { return .None }
+    let .Solved { pushes, states } = coffinated.solver.solve(v, .{}) else { return .None }
+    let .Some(steps) = coffinated.solver.walkthrough(v, pushes) else { return .None }
+    if !coffinated.session.replay_clears(v, steps, pushes.len()) { return .None }
+    let measure = coffinated.difficulty.Measure {
+        pushes: pushes.len(),
+        states,
+        switches: coffinated.solver.switches(v.board, pushes),
+    }
+    .Some(entry(h.name_key, 0, h.palette, v, measure, steps))
+}
+
+priv fn print(e: Entry) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${std.json.encode(e)}\n")?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    try {
+        if args.len() == 1 && args[0] == "tutorial" {
+            for h in coffinated.handmade.all() {
+                let .Some(e) = handmade(h) else {
+                    std.sys.Stdio.eprintln("no proven solution: ${h.name_key}")
+                    return 1
+                }
+                print(e)?
+            }
+            return 0
+        }
+        if args.len() == 4 && args[0] == "daily" {
+            let from = std.num.parse_u64(args[1])?
+            let to = std.num.parse_u64(args[2])?
+            let salt = std.num.parse_u64(args[3])?
+            for day in from..to {
+                let seed = std.rand.splitmix_mix(day * 1000 + salt)
+                let .Some(found) = coffinated.generator.generate(seed, WEEK[day % 10]) else {
+                    std.sys.Stdio.eprintln("no level found for day $day")
+                    return 1
+                }
+                print(entry("", day, day % 5, found.vault, found.measure, found.steps))?
+                std.sys.Stdio.eprintln("day $day rooms ${found.rooms}")
+            }
+            return 0
+        }
+        std.sys.Stdio.eprintln(USAGE)
+        2
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } | std.Overflow { .. } => {
+            std.sys.Stdio.eprintln(USAGE)
+            2
+        },
+    }
+}

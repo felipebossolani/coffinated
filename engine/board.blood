@@ -1,0 +1,217 @@
+/// The vault as data: geometry on 64-bit masks, and the text format levels are written in.
+///
+/// A vault is at most 9 x 11 tiles and its border is always wall, so at most 7 x 9 = 63 tiles can
+/// ever hold anything. Each of those interior tiles is one bit of a `u64`, row by row from the top
+/// left. A set of tiles is a mask, and moving a whole set one tile is a shift.
+namespace coffinated.board
+
+pub const MIN_SIDE: u64 = 3
+pub const MAX_WIDTH: u64 = 9
+pub const MAX_HEIGHT: u64 = 11
+
+pub const WALL: u8 = '#'
+pub const FLOOR: u8 = '.'
+pub const CRYPT: u8 = 'o'
+pub const COFFIN: u8 = 'c'
+pub const COFFIN_ON_CRYPT: u8 = 'b'
+pub const VAMPIRE: u8 = 'v'
+pub const VAMPIRE_ON_CRYPT: u8 = 'w'
+
+@derive(Copy, Eq, Show)
+pub enum Dir {
+    Up
+    Right
+    Down
+    Left
+}
+
+pub const DIRS: [Dir; 4] = [Dir.Up, Dir.Right, Dir.Down, Dir.Left]
+
+/// The number a direction is known by outside the engine.
+pub fn Dir.code(d: Dir) -> u8 {
+    match d {
+        .Up => 0,
+        .Right => 1,
+        .Down => 2,
+        .Left => 3,
+    }
+}
+
+pub fn dir_of(code: u64) -> Option<Dir> {
+    if code < 4 { .Some(DIRS[code]) } else { .None }
+}
+
+pub fn Dir.opposite(d: Dir) -> Dir {
+    match d {
+        .Up => .Down,
+        .Right => .Left,
+        .Down => .Up,
+        .Left => .Right,
+    }
+}
+
+/// The part of a vault that never changes.
+@derive(Copy, Eq, Show)
+pub struct Board {
+    /// Interior size, without the border walls.
+    pub cols: u64
+    pub rows: u64
+    pub floor: u64
+    pub crypts: u64
+    /// Every interior tile, and its first and last columns.
+    pub all: u64
+    pub first_col: u64
+    pub last_col: u64
+}
+
+/// Where everything that moves is: the coffins as a mask, the vampire as a tile index.
+@derive(Copy, Eq, Hash, Show)
+pub struct Position {
+    pub coffins: u64
+    pub vampire: u64
+}
+
+/// A level at its start.
+@derive(Copy, Eq, Show)
+pub struct Vault {
+    pub board: Board
+    pub start: Position
+}
+
+@derive(Copy, Eq, Show)
+pub enum VaultError {
+    BadSize
+    Ragged
+    OpenBorder
+    BadTile
+    NoVampire
+    ManyVampires
+    NoCoffins
+    CountMismatch
+}
+
+/// An all-wall board with `cols` x `rows` interior tiles.
+pub fn Board.blank(cols: u64, rows: u64) -> Board requires cols >= 1 && cols <= 7 && rows >= 1 && rows <= 9 {
+    let all: u64 = 0
+    let first_col: u64 = 0
+    let last_col: u64 = 0
+    for y in 0..rows {
+        for x in 0..cols {
+            let bit = 1u64 << (y * cols + x)
+            all = all | bit
+            if x == 0 { first_col = first_col | bit }
+            if x + 1 == cols { last_col = last_col | bit }
+        }
+    }
+    Board { cols, rows, floor: 0, crypts: 0, all, first_col, last_col }
+}
+
+/// The tiles one step `d` away from the tiles in `mask`. Tiles that would leave the board vanish.
+@inline
+pub fn Board.shift(b: Board, mask: u64, d: Dir) -> u64 {
+    match d {
+        .Up => mask >> b.cols,
+        .Down => (mask << b.cols) & b.all,
+        .Left => (mask & (b.all ^ b.first_col)) >> 1,
+        .Right => (mask & (b.all ^ b.last_col)) << 1,
+    }
+}
+
+/// Every tile in `free` that can be walked to from the tiles in `from`.
+pub fn Board.flood(b: Board, from: u64, free: u64) -> u64 {
+    let seen = from & free
+    while true {
+        let next = seen
+            | b.shift(seen, .Up)
+            | b.shift(seen, .Right)
+            | b.shift(seen, .Down)
+            | b.shift(seen, .Left)
+        next = next & free
+        if next == seen { return seen }
+        seen = next
+    }
+    seen
+}
+
+/// The lowest tile index in a mask that is not empty.
+@inline
+pub fn lowest(mask: u64) -> u64 { mask.trailing_zeros() }
+
+/// The full-board size, border walls included.
+pub fn Board.width(b: Board) -> u64 { b.cols + 2 }
+pub fn Board.height(b: Board) -> u64 { b.rows + 2 }
+
+/// The bit of the full-board tile `(x, y)`, or 0 for a border wall.
+pub fn Board.bit_at(b: Board, x: u64, y: u64) -> u64 {
+    if x == 0 || y == 0 || x > b.cols || y > b.rows { return 0 }
+    1u64 << ((y - 1) * b.cols + (x - 1))
+}
+
+/// The full-board index of an interior tile.
+pub fn Board.full_index(b: Board, tile: u64) -> u64 {
+    (tile / b.cols + 1) * b.width() + tile % b.cols + 1
+}
+
+/// Reads a level: one line per row, `#` wall, `.` floor, `o` crypt, `c` coffin, `b` coffin on a
+/// crypt, `v` vampire, `w` vampire on a crypt.
+pub fn parse(text: [u8]) -> Vault fails { VaultError } {
+    let end = text.len()
+    while end > 0 && text[end - 1] == '\n' { end -= 1 }
+    let width: u64 = 0
+    while width < end && text[width] != '\n' { width += 1 }
+    if width < MIN_SIDE || width > MAX_WIDTH { fail VaultError.BadSize }
+    if (end + 1) % (width + 1) != 0 { fail VaultError.Ragged }
+    let height = (end + 1) / (width + 1)
+    if height < MIN_SIDE || height > MAX_HEIGHT { fail VaultError.BadSize }
+
+    let board = Board.blank(width - 2, height - 2)
+    let coffins: u64 = 0
+    let vampires: u64 = 0
+    for y in 0..height {
+        for x in 0..width {
+            let tile = text[y * (width + 1) + x]
+            let bit = board.bit_at(x, y)
+            if tile == '\n' { fail VaultError.Ragged }
+            if tile == WALL { continue }
+            if bit == 0 { fail VaultError.OpenBorder }
+            board.floor = board.floor | bit
+            if tile == CRYPT || tile == COFFIN_ON_CRYPT || tile == VAMPIRE_ON_CRYPT {
+                board.crypts = board.crypts | bit
+            }
+            if tile == COFFIN || tile == COFFIN_ON_CRYPT { coffins = coffins | bit }
+            if tile == VAMPIRE || tile == VAMPIRE_ON_CRYPT { vampires = vampires | bit }
+            let known = tile == FLOOR || tile == CRYPT || tile == COFFIN || tile == COFFIN_ON_CRYPT
+                || tile == VAMPIRE || tile == VAMPIRE_ON_CRYPT
+            if !known { fail VaultError.BadTile }
+        }
+        if y + 1 < height && text[y * (width + 1) + width] != '\n' { fail VaultError.Ragged }
+    }
+    if vampires == 0 { fail VaultError.NoVampire }
+    if vampires.popcount() != 1 { fail VaultError.ManyVampires }
+    if coffins == 0 { fail VaultError.NoCoffins }
+    if coffins.popcount() != board.crypts.popcount() { fail VaultError.CountMismatch }
+    Vault { board, start: Position { coffins, vampire: lowest(vampires) } }
+}
+
+/// The character for the full-board tile `(x, y)` when the vault stands at `p`.
+pub fn tile_char(b: Board, p: Position, x: u64, y: u64) -> u8 {
+    let bit = b.bit_at(x, y)
+    if b.floor & bit == 0 { return WALL }
+    let crypt = b.crypts & bit != 0
+    if p.coffins & bit != 0 { return if crypt { COFFIN_ON_CRYPT } else { COFFIN } }
+    if 1u64 << p.vampire == bit { return if crypt { VAMPIRE_ON_CRYPT } else { VAMPIRE } }
+    if crypt { CRYPT } else { FLOOR }
+}
+
+/// The rows of a vault in the text format `parse` reads.
+pub fn rows(b: Board, p: Position) -> Vec<str> {
+    let out: Vec<str> = []
+    for y in 0..b.height() {
+        let line = ""
+        for x in 0..b.width() { line.push_byte(tile_char(b, p, x, y) & 127) }
+        out.push(line)
+    }
+    out
+}
+
+pub fn render(b: Board, p: Position) -> str { std.text.join(rows(b, p), "\n") }

@@ -1,0 +1,117 @@
+/// One play of one vault: the vial of blood, undo, redo and restart around `coffinated.rules.step`.
+namespace coffinated.session
+
+@derive(Copy, Eq, Show)
+pub enum Status {
+    Playing
+    Cleared
+    /// The vial is empty and coffins are left.
+    Sunrise
+}
+
+@derive(Copy, Eq, Show)
+pub enum Played {
+    Blocked
+    Walked
+    Pushed
+}
+
+/// A move that was made, and what undoing it goes back to.
+@derive(Copy, Eq)
+pub struct Move {
+    pub dir: coffinated.board.Dir
+    pub before: coffinated.board.Position
+    pub pushed: bool
+}
+
+@derive(Eq)
+pub struct Session {
+    pub vault: coffinated.board.Vault
+    pub now: coffinated.board.Position
+    /// The proven minimum number of pushes, and the drops the vial starts with.
+    pub minimum: u64
+    pub capacity: u64
+    pub blood: u64
+    pub done: Vec<Move>
+    pub undone: Vec<coffinated.board.Dir>
+}
+
+pub fn Session.open(vault: coffinated.board.Vault, minimum: u64, margin: u64) -> Session {
+    let capacity = minimum + margin
+    Session { vault, now: vault.start, minimum, capacity, blood: capacity, done: [], undone: [] }
+}
+
+pub fn Session.status(s: Session) -> Status {
+    if coffinated.rules.is_solved(s.vault.board, s.now.coffins) { return .Cleared }
+    if s.blood == 0 { .Sunrise } else { .Playing }
+}
+
+/// Drops spent, which is the number of pushes on the current line of play.
+pub fn Session.spent(s: Session) -> u64 { s.capacity - s.blood }
+
+/// Cleared with exactly the proven minimum.
+pub fn Session.is_perfect(s: Session) -> bool { s.status() == .Cleared && s.spent() == s.minimum }
+
+priv fn play(mut s: Session, d: coffinated.board.Dir) -> Played {
+    if s.status() != .Playing { return .Blocked }
+    let before = s.now
+    match coffinated.rules.step(s.vault.board, before, d) {
+        .Blocked => .Blocked,
+        .Walked(to) => {
+            s.now = to
+            s.done.push(Move { dir: d, before, pushed: false })
+            .Walked
+        },
+        .Pushed(to) => {
+            s.now = to
+            s.blood -= 1
+            s.done.push(Move { dir: d, before, pushed: true })
+            .Pushed
+        },
+    }
+}
+
+/// Plays one step. Nothing moves once the vault is cleared or the vial is empty.
+pub fn Session.move_to(mut s: Session, d: coffinated.board.Dir) -> Played {
+    let played = play(mut s, d)
+    if played != .Blocked { s.undone.clear() }
+    played
+}
+
+/// Takes back the last step, and its drop if it was a push.
+pub fn Session.undo(mut s: Session) -> bool {
+    let n = s.done.len()
+    if n == 0 { return false }
+    let last = s.done[n - 1]
+    s.done.truncate(n - 1)
+    s.now = last.before
+    if last.pushed { s.blood += 1 }
+    s.undone.push(last.dir)
+    true
+}
+
+/// Plays the last undone step again.
+pub fn Session.redo(mut s: Session) -> Played {
+    let n = s.undone.len()
+    if n == 0 { return .Blocked }
+    let d = s.undone[n - 1]
+    s.undone.truncate(n - 1)
+    play(mut s, d)
+}
+
+pub fn Session.restart(mut s: Session) {
+    s.now = s.vault.start
+    s.blood = s.capacity
+    s.done.clear()
+    s.undone.clear()
+}
+
+/// Whether `steps` clears the vault with exactly `minimum` drops, played through a real session
+/// with no margin at all.
+pub fn replay_clears(vault: coffinated.board.Vault, steps: Vec<coffinated.board.Dir>, minimum: u64) -> bool {
+    let s = Session.open(vault, minimum, 0)
+    for d in steps {
+        if s.move_to(d) == .Blocked { return false }
+    }
+    s.is_perfect()
+}
