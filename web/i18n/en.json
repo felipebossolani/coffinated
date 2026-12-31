@@ -19,6 +19,7 @@
   "wing.catacomb": "Catacomb",
   "wing.manor": "Manor",
   "wing.observatory": "Observatory",
+  "title.source": "Source code",
   "title.about": "About",
   "drops.one": "{count} drop",
   "drops.other": "{count} drops",

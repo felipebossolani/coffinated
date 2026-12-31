@@ -60,7 +60,7 @@ const overflowing = () => {
 };
 
 const smallTargets = () =>
-  [...document.querySelectorAll("#app button, #app .credits a")]
+  [...document.querySelectorAll("#app button, #app .credits a, #app .source")]
     .filter((node) => node.offsetParent)
     .map((node) => ({ name: node.textContent.trim() || node.ariaLabel, box: node.getBoundingClientRect() }))
     .filter(({ box }) => box.height < 43.5 || box.width < 43.5)

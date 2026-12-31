@@ -76,6 +76,11 @@ button.quiet { background: none; border-color: transparent; color: var(--mist); 
 a { color: var(--moon); }
 
 /* Title */
+.source { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; font-size: 14px; color: var(--mist); }
+.source:hover { color: var(--moon); }
+.source svg { width: 18px; height: 18px; fill: currentColor; }
+#title-screen > .source { align-self: flex-start; margin-top: 0; }
+#title-screen > h1 { margin-top: auto; }
 .tagline { font: italic 20px/1.3 var(--serif); color: var(--mist); text-align: center; }
 .menu { display: flex; flex-direction: column; gap: 12px; width: min(100%, 360px); margin: 32px 0 24px; }
 .menu .primary { min-height: 64px; font-size: 20px; }

@@ -350,11 +350,11 @@ function layout() {
   board.style.height = `${size.height * scale}px`;
 }
 
-/** Where the title screen has text, in sky pixels. */
+/** Where the title screen has text, in sky pixels. The link at the top stands apart from it. */
 function titleArea() {
   if (app.dataset.screen !== "title") return null;
   const scale = sky.width / innerWidth;
-  const boxes = [...$("title-screen").children].map((node) => node.getBoundingClientRect());
+  const boxes = [...$("title-screen").children].slice(1).map((node) => node.getBoundingClientRect());
   return {
     left: Math.min(...boxes.map((box) => box.left)) * scale,
     right: Math.max(...boxes.map((box) => box.right)) * scale,
