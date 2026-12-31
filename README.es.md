@@ -12,6 +12,10 @@ Las reglas, el solver y el generador de niveles están escritos en
 
 **[Juega en el navegador](https://felipebossolani.github.io/coffinated/?lang=es)**
 
+<a href="https://felipebossolani.github.io/coffinated/"><img src="docs/media/coffinated-es.gif" width="432" alt="Una bóveda perdida al amanecer y luego resuelta en las 13 gotas que probó el solver"></a>
+
+[Míralo con sonido](docs/media/coffinated-es.mp4)
+
 ## Dónde se ejecuta Blood
 
 Todas las reglas, el deshacer, el frasco, el solver y su prueba son Blood, compilado a WebAssembly
@@ -42,6 +46,7 @@ encuentran.
 node tools/build.mjs    # web/game.wasm
 node tools/forge.mjs    # web/levels: genera y demuestra todos los niveles
 node tools/og.mjs       # web/og.png
+node tools/video.mjs es   # docs/media, necesita ffmpeg
 ```
 
 ## Probar

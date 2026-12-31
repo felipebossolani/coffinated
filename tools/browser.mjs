@@ -109,6 +109,8 @@ export async function launch() {
       evaluate,
       until,
       onScreen: (name) => until((want) => document.getElementById("app")?.dataset.screen === want, name),
+      /** Runs a function in every page opened from now on, ahead of the page's own code. */
+      beforeLoad: (fn) => call("Page.addScriptToEvaluateOnNewDocument", { source: `(${fn})()` }),
       async goto(url) {
         const ready = new Promise((resolve) => (loaded = resolve));
         await call("Page.navigate", { url });

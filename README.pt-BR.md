@@ -12,6 +12,10 @@ As regras, o solver e o gerador de fases são escritos em
 
 **[Jogue no navegador](https://felipebossolani.github.io/coffinated/?lang=pt-BR)**
 
+<a href="https://felipebossolani.github.io/coffinated/"><img src="docs/media/coffinated-pt-BR.gif" width="432" alt="Uma câmara perdida ao nascer do sol e depois resolvida nas 13 gotas que o solver provou"></a>
+
+[Veja com som](docs/media/coffinated-pt-BR.mp4)
+
 ## Onde o Blood roda
 
 Todas as regras, o desfazer, o frasco, o solver e a prova são Blood, compilado para WebAssembly
@@ -40,6 +44,7 @@ encontrados.
 node tools/build.mjs    # web/game.wasm
 node tools/forge.mjs    # web/levels: gera e prova todas as fases
 node tools/og.mjs       # web/og.png
+node tools/video.mjs pt-BR # docs/media, precisa do ffmpeg
 ```
 
 ## Testar

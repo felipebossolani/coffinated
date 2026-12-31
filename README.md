@@ -12,6 +12,10 @@ The rules, the solver and the level generator are written in
 
 **[Play it in the browser](https://felipebossolani.github.io/coffinated/)**
 
+<a href="https://felipebossolani.github.io/coffinated/"><img src="docs/media/coffinated-en.gif" width="432" alt="A vault lost at sunrise, then cleared in the 13 drops the solver proved"></a>
+
+[Watch it with sound](docs/media/coffinated-en.mp4)
+
 ## Where Blood runs
 
 Every rule, the undo, the vial, the solver and its proof are Blood, compiled to WebAssembly
@@ -40,6 +44,7 @@ found.
 node tools/build.mjs    # web/game.wasm
 node tools/forge.mjs    # web/levels: generates and proves every vault
 node tools/og.mjs       # web/og.png
+node tools/video.mjs en   # docs/media, needs ffmpeg
 ```
 
 ## Test
