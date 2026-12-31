@@ -1,0 +1,7 @@
+[
+{"name_key":"vault.first_push","level":"#######\n#..v..#\n#..c..#\n#.....#\n#..o..#\n#.....#\n#######","palette":0,"tier":0,"margin":2,"pushes":2,"states":8,"switches":0,"score":16,"steps":"dd"},
+{"name_key":"vault.two_beds","level":"#######\n#.....#\n#.c.o.#\n#..v..#\n#.o.c.#\n#.....#\n#######","palette":0,"tier":0,"margin":2,"pushes":4,"states":36,"switches":1,"score":31,"steps":"ddruuluuldd"},
+{"name_key":"vault.the_doorway","level":"#######\n#o...o#\n#.....#\n###.###\n#..c..#\n#.vc..#\n#.....#\n#######","palette":1,"tier":0,"margin":6,"pushes":13,"states":74,"switches":2,"score":57,"steps":"urlddruuuulurrlddddrruldluuurull"},
+{"name_key":"vault.wrong_way","level":"########\n#..#...#\n#..c.o.#\n#.##.#.#\n#..cv..#\n#o.#...#\n#..#####\n########","palette":1,"tier":0,"margin":4,"pushes":9,"states":43,"switches":1,"score":41,"steps":"uulluldddrrlluurrrrrddldluudllluurrr"},
+{"name_key":"vault.family_reunion","level":"########\n#o....o#\n#.#..#.#\n#..cc..#\n#..v...#\n#.#c.#.#\n#...o..#\n########","palette":2,"tier":1,"margin":3,"pushes":10,"states":3809,"switches":5,"score":81,"steps":"uuddrulddullddrrururruuulllddrulurrlll"}
+]
