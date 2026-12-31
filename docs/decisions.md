@@ -1,0 +1,39 @@
+# Decisions
+
+Choices the brief left open. Each one took the simplest option that is easy to undo.
+
+## Toolchain
+
+- Apple's clang cannot target WebAssembly, so the build uses Homebrew's `llvm` and `lld`.
+- `web/game.wasm` and `web/levels/*.json` are committed. The game runs, and can be hosted, without
+  the Blood toolchain.
+- The tools and tests have no dependencies. A small client in `tools/browser.mjs` drives Chrome.
+
+## Rules
+
+- Undo takes back one step, whether it was a walk or a push. Only a push gives a drop back.
+- The margin is a half, a third or a quarter of the proven minimum, from the easiest to the hardest
+  tier, and never less than 2 drops.
+
+## Levels
+
+- The limit per candidate is a number of states, not a time. A time limit would make the pack
+  depend on the speed of the machine that builds it.
+- The score of a vault is `pushes * 2 + switches * 5 + digits(states) * 3`. It is a formula over
+  measured data, and it has not been tuned with players.
+- Difficulty goes around in a cycle of ten days instead of following the week, because the pack is
+  indexed by day of year.
+- The five handmade vaults of stage 1 are the tutorial.
+- `?day=` accepts any day from 1 to 366, future ones included.
+
+## Page
+
+- The solver runs live when a vault ends. If it cannot finish there, the page shows the numbers
+  stored when the level was built, and says so.
+- Fonts come from the system. Nothing is downloaded, and every accent is covered.
+- The best result of each day is kept in `localStorage`. The game works without it.
+
+## Left for publishing
+
+- `og:image` is a relative address. Social networks need an absolute one, which depends on where
+  the page is hosted.

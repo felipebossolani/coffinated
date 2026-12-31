@@ -10,5 +10,47 @@ Walking is free. Every push costs one drop of blood.
 The rules, the solver and the level generator are written in
 [Blood](https://github.com/anomalyco/blood), pinned to version **0.0.28**.
 
+## Play
+
+You need Node 22 or later. The compiled engine and the levels are in the repository.
+
+```
+node tools/serve.mjs
+```
+
+Open http://127.0.0.1:8080. Arrows or WASD to walk, swipe on a phone. `?day=N` opens the vault of
+any day from 1 to 366, and `?lang=en`, `?lang=pt-BR` or `?lang=es` sets the language.
+
+## Build
+
+You need Blood 0.0.28, and clang 16 or later and `wasm-ld` with WebAssembly support
+(`brew install llvm lld` on macOS). Set `BLOOD`, `BLOOD_CC` and `BLOOD_WASM_LD` if they are not
+found.
+
+```
+node tools/build.mjs    # web/game.wasm
+node tools/forge.mjs    # web/levels: generates and proves every vault
+node tools/og.mjs       # web/og.png
+```
+
+## Test
+
+```
+blood test coffinated        # the engine, in Blood
+node --test tests/*.test.mjs # the shipped levels, the solver, the page
+```
+
+The browser tests need Google Chrome.
+
+## What is inside
+
+| Part | Size | Gzipped |
+| --- | --- | --- |
+| Engine, `web/game.wasm` | 68,244 bytes | 27,559 bytes |
+| 366 daily vaults, `web/levels/daily.json` | 104,604 bytes | 20,031 bytes |
+
+The [rules](docs/rules.md) explain the solver, and the [decisions](docs/decisions.md) explain
+the choices behind the game.
+
 Created by Felipe Bossolani: [X](https://x.com/felipebossolani) ·
 [GitHub](https://github.com/felipebossolani)

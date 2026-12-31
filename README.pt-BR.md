@@ -10,5 +10,47 @@ amanhecer. Andar é de graça. Cada empurrão custa uma gota de sangue.
 As regras, o solver e o gerador de fases são escritos em
 [Blood](https://github.com/anomalyco/blood), fixado na versão **0.0.28**.
 
+## Jogar
+
+Você precisa do Node 22 ou mais novo. O motor compilado e as fases já estão no repositório.
+
+```
+node tools/serve.mjs
+```
+
+Abra http://127.0.0.1:8080. Setas ou WASD para andar; no celular, deslize o dedo. `?day=N` abre a
+cripta de qualquer dia, de 1 a 366, e `?lang=en`, `?lang=pt-BR` ou `?lang=es` define o idioma.
+
+## Compilar
+
+Você precisa do Blood 0.0.28 e de clang 16 ou mais novo e `wasm-ld` com suporte a WebAssembly
+(`brew install llvm lld` no macOS). Defina `BLOOD`, `BLOOD_CC` e `BLOOD_WASM_LD` se eles não forem
+encontrados.
+
+```
+node tools/build.mjs    # web/game.wasm
+node tools/forge.mjs    # web/levels: gera e prova todas as fases
+node tools/og.mjs       # web/og.png
+```
+
+## Testar
+
+```
+blood test coffinated        # o motor, em Blood
+node --test tests/*.test.mjs # as fases publicadas, o solver, a página
+```
+
+Os testes de navegador precisam do Google Chrome.
+
+## O que vem dentro
+
+| Parte | Tamanho | Com gzip |
+| --- | --- | --- |
+| Motor, `web/game.wasm` | 68.244 bytes | 27.559 bytes |
+| 366 fases diárias, `web/levels/daily.json` | 104.604 bytes | 20.031 bytes |
+
+As [regras](docs/rules.md) explicam o solver, e as [decisões](docs/decisions.md) explicam as
+escolhas do jogo (ambas em inglês).
+
 Criado por Felipe Bossolani: [X](https://x.com/felipebossolani) ·
 [GitHub](https://github.com/felipebossolani)

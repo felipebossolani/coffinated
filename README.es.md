@@ -10,5 +10,48 @@ amanecer. Caminar es gratis. Cada empujón cuesta una gota de sangre.
 Las reglas, el solver y el generador de niveles están escritos en
 [Blood](https://github.com/anomalyco/blood), fijado en la versión **0.0.28**.
 
+## Jugar
+
+Necesitas Node 22 o posterior. El motor compilado y los niveles ya están en el repositorio.
+
+```
+node tools/serve.mjs
+```
+
+Abre http://127.0.0.1:8080. Flechas o WASD para caminar; en el móvil, desliza el dedo. `?day=N`
+abre el nivel de cualquier día, del 1 al 366, y `?lang=en`, `?lang=pt-BR` o `?lang=es` elige el
+idioma.
+
+## Compilar
+
+Necesitas Blood 0.0.28, y clang 16 o posterior y `wasm-ld` con soporte para WebAssembly
+(`brew install llvm lld` en macOS). Define `BLOOD`, `BLOOD_CC` y `BLOOD_WASM_LD` si no se
+encuentran.
+
+```
+node tools/build.mjs    # web/game.wasm
+node tools/forge.mjs    # web/levels: genera y demuestra todos los niveles
+node tools/og.mjs       # web/og.png
+```
+
+## Probar
+
+```
+blood test coffinated        # el motor, en Blood
+node --test tests/*.test.mjs # los niveles publicados, el solver, la página
+```
+
+Las pruebas de navegador necesitan Google Chrome.
+
+## Qué hay dentro
+
+| Parte | Tamaño | Con gzip |
+| --- | --- | --- |
+| Motor, `web/game.wasm` | 68.244 bytes | 27.559 bytes |
+| 366 niveles diarios, `web/levels/daily.json` | 104.604 bytes | 20.031 bytes |
+
+Las [reglas](docs/rules.md) explican el solver, y las [decisiones](docs/decisions.md) explican las
+elecciones del juego (ambas en inglés).
+
 Creado por Felipe Bossolani: [X](https://x.com/felipebossolani) ·
 [GitHub](https://github.com/felipebossolani)
