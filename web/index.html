@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Coffinated</title>
+  <meta name="description" data-t-content="meta.description" content="You are a sleepless vampire. Push your family's coffins into their crypts before sunrise. Every push costs one drop of blood.">
+  <meta name="author" content="Felipe Bossolani">
+  <meta name="theme-color" content="#060919">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Coffinated">
+  <meta property="og:title" content="Coffinated">
+  <meta property="og:description" data-t-content="meta.description" content="You are a sleepless vampire. Push your family's coffins into their crypts before sunrise. Every push costs one drop of blood.">
+  <meta property="og:image" content="og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="675">
+  <meta property="og:image:alt" content="Coffinated, by @felipebossolani">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@felipebossolani">
+  <meta name="twitter:creator" content="@felipebossolani">
+  <meta name="twitter:title" content="Coffinated">
+  <meta name="twitter:description" data-t-content="meta.description" content="You are a sleepless vampire. Push your family's coffins into their crypts before sunrise. Every push costs one drop of blood.">
+  <meta name="twitter:image" content="og.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" class="defs">
+    <symbol id="icon-x" viewBox="0 0 24 24"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.67l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/></symbol>
+    <symbol id="icon-github" viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.35.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
+  </svg>
+
+  <canvas id="sky" aria-hidden="true"></canvas>
+
+  <main id="app" data-screen="loading">
+    <section class="screen" id="title-screen" data-for="title">
+      <h1>Coffinated</h1>
+      <p class="tagline" data-t="title.tagline"></p>
+      <div class="menu">
+        <button class="primary" id="play-daily">
+          <span data-t="title.daily"></span>
+          <small id="daily-date"></small>
+        </button>
+        <p class="hook" id="daily-hook"></p>
+        <p class="best" id="daily-best" hidden></p>
+        <button id="play-tutorial" data-t="title.tutorial"></button>
+      </div>
+      <div class="settings">
+        <div class="languages" role="group" data-t-label="action.language">
+          <button data-lang="en" lang="en">EN</button>
+          <button data-lang="pt-BR" lang="pt-BR">PT</button>
+          <button data-lang="es" lang="es">ES</button>
+        </div>
+        <button data-action="sound"></button>
+        <button data-action="about" data-t="title.about"></button>
+      </div>
+      <div class="credits" data-credits></div>
+    </section>
+
+    <section class="screen" id="play-screen" data-for="play">
+      <header class="hud">
+        <h2 id="vault-name"></h2>
+        <div class="vial-row">
+          <span class="label" data-t="hud.blood"></span>
+          <div class="vial" id="vial" role="img"><i id="vial-fill"></i><b id="vial-mark"></b></div>
+          <output id="blood-count"></output>
+        </div>
+        <p id="proven"></p>
+      </header>
+      <div id="stage"><canvas id="board" role="img"></canvas></div>
+      <p id="hint" hidden></p>
+      <div id="sunrise" class="panel" role="alertdialog" aria-labelledby="sunrise-title" hidden>
+        <h2 id="sunrise-title" data-t="sunrise.title"></h2>
+        <p data-t="sunrise.body"></p>
+        <div class="row">
+          <button class="primary" data-action="undo" data-t="action.undo"></button>
+          <button data-action="restart" data-t="action.restart"></button>
+        </div>
+        <button data-action="give-up" data-t="action.give_up"></button>
+      </div>
+      <nav class="controls">
+        <button data-action="undo" data-t="action.undo"></button>
+        <button data-action="redo" data-t="action.redo"></button>
+        <button data-action="restart" data-t="action.restart"></button>
+        <button data-action="menu" data-t="action.menu"></button>
+      </nav>
+    </section>
+
+    <section class="screen" id="pause-screen" data-for="pause">
+      <div class="panel">
+        <h2 data-t="pause.title"></h2>
+        <button class="primary" data-action="resume" data-t="action.resume"></button>
+        <button data-action="restart" data-t="action.restart"></button>
+        <button data-action="give-up" data-t="action.give_up"></button>
+        <button data-action="quit" data-t="action.quit"></button>
+        <div class="settings">
+          <div class="languages" role="group" data-t-label="action.language">
+            <button data-lang="en" lang="en">EN</button>
+            <button data-lang="pt-BR" lang="pt-BR">PT</button>
+            <button data-lang="es" lang="es">ES</button>
+          </div>
+          <button data-action="sound"></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="result-screen" data-for="result">
+      <div class="panel wide">
+        <h2 id="result-title" tabindex="-1"></h2>
+        <p id="result-body"></p>
+        <div class="replays">
+          <figure id="replay-yours"><canvas aria-hidden="true"></canvas><figcaption><span data-t="replay.yours"></span> <b></b></figcaption></figure>
+          <figure id="replay-optimal"><canvas aria-hidden="true"></canvas><figcaption><span data-t="replay.optimal"></span> <b></b></figcaption></figure>
+        </div>
+        <button class="quiet" data-action="replay" data-t="action.replay"></button>
+        <section class="proof" aria-labelledby="proof-title">
+          <h3 id="proof-title" data-t="proof.title"></h3>
+          <dl>
+            <div><dt data-t="proof.minimum"></dt><dd id="proof-minimum"></dd></div>
+            <div><dt data-t="proof.explored"></dt><dd id="proof-states"></dd></div>
+          </dl>
+          <p data-t="proof.explain"></p>
+          <p id="proof-source"></p>
+        </section>
+        <div class="row">
+          <button class="primary" data-action="share" data-t="action.share"></button>
+          <button data-action="save" data-t="action.save"></button>
+        </div>
+        <div class="row">
+          <button data-action="again" data-t="action.again"></button>
+          <button data-action="next" id="next-vault" data-t="action.next"></button>
+          <button data-action="quit" data-t="action.quit"></button>
+        </div>
+        <p id="share-message" role="status"></p>
+        <div class="credits" data-credits></div>
+      </div>
+    </section>
+
+    <section class="screen" id="about-screen" data-for="about">
+      <div class="panel">
+        <h2 data-t="about.title"></h2>
+        <p data-t="about.proof"></p>
+        <p><a href="https://github.com/anomalyco/blood" target="_blank" rel="noopener" data-t="about.made_with"></a></p>
+        <p data-t="about.inspired"></p>
+        <button class="primary" data-action="quit" data-t="action.back"></button>
+        <div class="credits" data-credits></div>
+      </div>
+    </section>
+
+    <section class="screen" data-for="error"><p class="panel" id="error-message"></p></section>
+  </main>
+
+  <p id="announcer" class="unseen" aria-live="polite"></p>
+
+  <template id="credits-template">
+    <a class="name" href="https://x.com/felipebossolani" target="_blank" rel="noopener" data-t="credits.by"></a>
+    <a class="icon" href="https://x.com/felipebossolani" target="_blank" rel="noopener" data-t-label="credits.x"><svg aria-hidden="true"><use href="#icon-x"/></svg></a>
+    <a class="icon" href="https://github.com/felipebossolani" target="_blank" rel="noopener" data-t-label="credits.github"><svg aria-hidden="true"><use href="#icon-github"/></svg></a>
+  </template>
+</body>
+</html>
