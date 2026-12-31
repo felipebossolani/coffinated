@@ -62,5 +62,10 @@ The browser tests need Google Chrome.
 The [rules](docs/rules.md) explain the solver, and the [decisions](docs/decisions.md) explain
 the choices behind the game.
 
+## License
+
+Coffinated is under the [MIT License](LICENSE). `web/game.wasm` also contains compiled code from
+[Blood](https://github.com/anomalyco/blood), which keeps its own [licenses and notices](web/licenses/blood).
+
 Created by Felipe Bossolani: [X](https://x.com/felipebossolani) ·
 [GitHub](https://github.com/felipebossolani)
