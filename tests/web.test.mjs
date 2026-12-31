@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { chosenDay, dayOfYear, vaultOfDay, yearWith } from "../web/src/daily.js";
+import { WINGS } from "../web/src/campaign.js";
 import { firstLanguage } from "../web/src/i18n.js";
 import { stepTime } from "../web/src/replay.js";
 import { badRows } from "../web/src/sprites.js";
@@ -30,7 +31,8 @@ test("Should_FindEveryKey_When_ThePageOrTheCodeNamesOne", () => {
     ...[...page.matchAll(/data-t(?:-label|-content)?="([^"]+)"/g)].map(([, key]) => key),
     ...sources.flatMap((text) => [...text.matchAll(/["'`]([a-z0-9]+\.[a-z_]+)["'`]/g)].map(([, key]) => key))
       .filter((key) => Object.keys(copies.en).some((known) => known.split(".")[0] === key.split(".")[0])),
-    ...readJson("web/levels/tutorial.json").map((level) => level.name_key),
+    ...["tutorial", "campaign"].flatMap((name) => readJson(`web/levels/${name}.json`)).map((level) => level.name_key),
+    ...WINGS.map((wing) => `wing.${wing}`),
   ];
   assert.ok(named.length > 60);
   // hint.first_push is completed with .keys or .touch by the code that shows it.

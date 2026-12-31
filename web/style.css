@@ -32,6 +32,7 @@ canvas { image-rendering: pixelated; }
 #app { position: relative; height: 100dvh; }
 .screen { display: none; }
 [data-screen="title"] [data-for="title"],
+[data-screen="campaign"] [data-for="campaign"],
 [data-screen="play"] [data-for="play"],
 [data-screen="pause"] [data-for="pause"],
 [data-screen="result"] [data-for="result"],
@@ -129,6 +130,19 @@ a { color: var(--moon); }
 .panel .row button { flex: 1 1 auto; }
 .panel .credits { margin-top: 0; }
 #play-screen #sunrise { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(calc(100% - 32px), 400px); }
+
+/* Campaign */
+#campaign-summary { text-wrap: balance; }
+.panel.vaults { width: min(100%, 560px); }
+#wings { display: grid; gap: 16px; }
+.wing h3 { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.wing h3 small { font-weight: 400; font-size: 14px; color: var(--mist); }
+.wing div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wing button { padding: 6px 4px; }
+.wing button b { margin-left: 4px; }
+.wing .is-cleared { background: var(--night); }
+.wing .is-perfect { color: var(--gold); border-color: var(--gold); }
+@media (min-width: 600px) { .wing div { grid-template-columns: repeat(8, 1fr); } }
 
 /* Result */
 .panel.wide { width: min(100%, 560px); }

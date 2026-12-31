@@ -8,6 +8,7 @@ import { readJson } from "./support.mjs";
 const LANGUAGES = ["en", "pt-BR", "es"];
 const KEYS = { u: "ArrowUp", r: "ArrowRight", d: "ArrowDown", l: "ArrowLeft" };
 const daily = readJson("web/levels/daily.json");
+const campaign = readJson("web/levels/campaign.json");
 const tutorial = readJson("web/levels/tutorial.json");
 const longest = daily.reduce((a, b) => (b.states > a.states ? b : a));
 
@@ -97,6 +98,74 @@ describe("Coffinated in a browser", { concurrency: 6 }, () => {
       await page.close();
     });
   }
+
+  for (const lang of LANGUAGES) {
+    test(`Should_FitEveryCampaignVaultAt360Pixels_When_LanguageIs_${lang}`, async () => {
+      const page = await open(`?lang=${lang}`, { width: 360, height: 640, touch: true });
+      await click(page, '[data-action="vaults"]');
+      const check = async (where) => {
+        assert.deepEqual(await page.evaluate(overflowing), [], where);
+        assert.deepEqual(await page.evaluate(smallTargets), [], where);
+      };
+      for (const [index, level] of campaign.entries()) {
+        await click(page, `.wing [data-vault="${index}"]`);
+        await check(level.name_key);
+        await click(page, '[data-action="menu"]');
+        if (index === 0) await check("campaign pause");
+        await click(page, '[data-action="give-up"]');
+        await check(`${level.name_key} result`);
+        await click(page, '[data-action="vaults"]');
+      }
+      // The widest the list ever gets: every vault with its mark.
+      await page.evaluate((levels) => {
+        for (const { name_key, pushes } of levels) localStorage.setItem(`coffinated.campaign.${name_key}`, pushes);
+      }, campaign);
+      await page.goto(`${site.url}?lang=${lang}`);
+      await page.onScreen("title");
+      await check("finished title");
+      await click(page, '[data-action="vaults"]');
+      await check("finished campaign");
+      assert.deepEqual(page.problems, []);
+      await page.close();
+    });
+  }
+
+  test("Should_KeepProgressAndMoveOn_When_ACampaignVaultIsCleared", async () => {
+    const page = await open("?lang=en");
+    await page.evaluate(() => localStorage.clear());
+    await click(page, '[data-action="vaults"]');
+    await click(page, "#campaign-next");
+    await solve(page, campaign[0]);
+    assert.equal(await page.evaluate(() => document.getElementById("result-title").textContent), "Perfect Night");
+    await click(page, "#next-vault");
+    assert.equal(await page.evaluate(() => document.getElementById("vault-name").textContent), "Choir Loft");
+    await page.goto(`${site.url}?lang=en`);
+    await page.onScreen("title");
+    await click(page, '[data-action="vaults"]');
+    const seen = await page.evaluate(() => [
+      document.getElementById("campaign-summary").textContent,
+      document.querySelector('.wing [data-vault="0"]').getAttribute("aria-label"),
+      document.getElementById("campaign-next").textContent,
+    ]);
+    assert.deepEqual(seen, [
+      "1 of 40 vaults cleared · Perfect Nights: 1",
+      "1. Candle Row. Perfect Night",
+      "Play: Choir Loft",
+    ]);
+    await page.close();
+  });
+
+  test("Should_StillPlay_When_StorageIsBlocked", async () => {
+    const page = await open("");
+    await page.evaluate(() => {
+      Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new Error("blocked"); };
+    });
+    await click(page, '[data-action="vaults"]');
+    await click(page, "#campaign-next");
+    await solve(page, campaign[0]);
+    assert.deepEqual(page.problems, []);
+    await page.close();
+  });
 
   test("Should_ShowSunriseAndRecover_When_TheVialIsEmpty", async () => {
     const page = await open("");

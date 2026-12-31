@@ -57,6 +57,7 @@ The browser tests need Google Chrome.
 | --- | --- | --- |
 | Engine, `web/game.wasm` | 68,244 bytes | 27,559 bytes |
 | 366 daily vaults, `web/levels/daily.json` | 104,604 bytes | 20,031 bytes |
+| 40 campaign vaults, `web/levels/campaign.json` | 12,721 bytes | 3,041 bytes |
 
 The [rules](docs/rules.md) explain the solver, and the [decisions](docs/decisions.md) explain
 the choices behind the game.

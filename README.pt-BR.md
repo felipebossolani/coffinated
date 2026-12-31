@@ -57,6 +57,7 @@ Os testes de navegador precisam do Google Chrome.
 | --- | --- | --- |
 | Motor, `web/game.wasm` | 68.244 bytes | 27.559 bytes |
 | 366 fases diárias, `web/levels/daily.json` | 104.604 bytes | 20.031 bytes |
+| 40 fases da campanha, `web/levels/campaign.json` | 12.721 bytes | 3.041 bytes |
 
 As [regras](docs/rules.md) explicam o solver, e as [decisões](docs/decisions.md) explicam as
 escolhas do jogo (ambas em inglês).

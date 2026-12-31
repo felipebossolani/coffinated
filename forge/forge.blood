@@ -1,5 +1,6 @@
 /// `forge tutorial` prints the handmade vaults. `forge daily FROM TO SALT` prints the generated
-/// vaults for days `FROM` up to but not including `TO`. One JSON object per line.
+/// vaults for days `FROM` up to but not including `TO`, and `forge campaign FROM TO SALT` does the
+/// same for campaign slots. One JSON object per line.
 namespace forge
 
 @derive(std.Json)
@@ -21,7 +22,7 @@ pub struct Entry {
     fingerprint: str
 }
 
-const USAGE: str = "usage: forge tutorial | forge daily FROM TO SALT"
+const USAGE: str = "usage: forge tutorial | forge daily|campaign FROM TO SALT"
 
 /// Difficulty over ten days, so that hard vaults never come two days in a row.
 const WEEK: [coffinated.difficulty.Tier; 10] = [
@@ -36,6 +37,23 @@ const WEEK: [coffinated.difficulty.Tier; 10] = [
     coffinated.difficulty.Tier.Easy,
     coffinated.difficulty.Tier.Medium,
 ]
+
+/// Campaign slots, 8 per wing, from the first wing to the last.
+const CAMPAIGN: [coffinated.difficulty.Tier; 10] = [
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Easy,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Medium,
+    coffinated.difficulty.Tier.Hard,
+    coffinated.difficulty.Tier.Hard,
+    coffinated.difficulty.Tier.Hard,
+]
+
+/// Campaign seeds start far past the last day, so the two packs never share one.
+const CAMPAIGN_SEEDS: u64 = 1000
 
 priv fn letters(steps: Vec<coffinated.board.Dir>) -> str {
     let out = ""
@@ -105,18 +123,25 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             }
             return 0
         }
-        if args.len() == 4 && args[0] == "daily" {
+        if args.len() == 4 && (args[0] == "daily" || args[0] == "campaign") {
+            let campaign = args[0] == "campaign"
             let from = std.num.parse_u64(args[1])?
             let to = std.num.parse_u64(args[2])?
             let salt = std.num.parse_u64(args[3])?
-            for day in from..to {
-                let seed = std.rand.splitmix_mix(day * 1000 + salt)
-                let .Some(found) = coffinated.generator.generate(seed, WEEK[day % 10]) else {
-                    std.sys.Stdio.eprintln("no level found for day $day")
+            for slot in from..to {
+                let (first, want) = if campaign {
+                    (CAMPAIGN_SEEDS, CAMPAIGN[slot / 4 % 10])
+                } else {
+                    (0u64, WEEK[slot % 10])
+                }
+                let seed = std.rand.splitmix_mix((first + slot) * 1000 + salt)
+                let .Some(found) = coffinated.generator.generate(seed, want) else {
+                    std.sys.Stdio.eprintln("no level found for slot $slot")
                     return 1
                 }
-                print(entry("", day, day % 5, found.vault, found.measure, found.steps))?
-                std.sys.Stdio.eprintln("day $day rooms ${found.rooms}")
+                let day = if campaign { 0u64 } else { slot }
+                print(entry("", day, slot % 5, found.vault, found.measure, found.steps))?
+                std.sys.Stdio.eprintln("slot $slot rooms ${found.rooms}")
             }
             return 0
         }

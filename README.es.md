@@ -59,6 +59,7 @@ Las pruebas de navegador necesitan Google Chrome.
 | --- | --- | --- |
 | Motor, `web/game.wasm` | 68.244 bytes | 27.559 bytes |
 | 366 niveles diarios, `web/levels/daily.json` | 104.604 bytes | 20.031 bytes |
+| 40 niveles de la campaña, `web/levels/campaign.json` | 12.721 bytes | 3.041 bytes |
 
 Las [reglas](docs/rules.md) explican el solver, y las [decisiones](docs/decisions.md) explican las
 elecciones del juego (ambas en inglés).

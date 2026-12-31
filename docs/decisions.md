@@ -26,6 +26,14 @@ Choices the brief left open. Each one took the simplest option that is easy to u
 - The five handmade vaults of stage 1 are the tutorial.
 - `?day=` accepts any day from 1 to 366, future ones included.
 
+## Campaign
+
+- The 40 vaults come from the same generator as the daily pack, with other seeds, and none repeats a
+  daily vault. They are played in order of measured score, and each wing has its own shade of stone.
+- Every vault is open from the start. Nobody gets stuck behind one they cannot solve.
+- Names were chosen for the wing, not for the shape of the vault.
+- A shared campaign result links to the game, not to the vault.
+
 ## Page
 
 - The solver runs live when a vault ends. If it cannot finish there, the page shows the numbers

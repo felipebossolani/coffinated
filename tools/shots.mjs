@@ -36,6 +36,11 @@ async function shoot({ name, ...size }, lang) {
   await snap("pause");
   await click('[data-action="quit"]');
 
+  await click('[data-action="vaults"]');
+  await settle(100);
+  await snap("campaign");
+  await click('[data-action="quit"]');
+
   await click("#play-daily");
   const steps = await page.evaluate(
     async (day) => (await (await fetch("levels/daily.json")).json())[day - 1].steps,

@@ -1,5 +1,6 @@
 // Screens, and the flow between them. Rules come from engine.js, words from i18n.js.
 import { isSoundOn, sound, toggleSound } from "./audio.js";
+import { PER_WING, WINGS, bestOf, isPerfect, progressOf, recordBest, wingOf } from "./campaign.js";
 import { chosenDay, vaultOfDay, yearWith } from "./daily.js";
 import { TILE, decodeSteps, loadEngine } from "./engine.js";
 import * as i18n from "./i18n.js";
@@ -47,6 +48,55 @@ function describeTitle() {
   $("daily-best").hidden = best === null;
   if (best !== null) $("daily-best").textContent = t("title.best", { drops: drops(best) });
 }
+
+function describeCampaign() {
+  const { campaign } = packs;
+  const all = progressOf(campaign);
+  const progress = t("campaign.progress", all);
+  $("campaign-progress").textContent = progress;
+  $("campaign-summary").textContent = `${progress} · ${t("campaign.perfect", { count: all.perfect })}`;
+  $("campaign-next").textContent = t("campaign.next", { name: t(campaign[all.next].name_key) });
+  $("campaign-next").dataset.vault = all.next;
+  $("wings").replaceChildren(
+    ...WINGS.map((wing, at) => describeWing(wing, at * PER_WING, campaign.slice(at * PER_WING, (at + 1) * PER_WING))),
+  );
+}
+
+function describeWing(wing, first, levels) {
+  const section = document.createElement("section");
+  section.className = "wing";
+  const title = document.createElement("h3");
+  const count = document.createElement("small");
+  const { cleared, total } = progressOf(levels);
+  count.textContent = `${i18n.number(cleared)} / ${i18n.number(total)}`;
+  title.append(t(`wing.${wing}`), count);
+  const vaults = document.createElement("div");
+  vaults.append(...levels.map((level, index) => describeVault(level, first + index)));
+  section.append(title, vaults);
+  return section;
+}
+
+function describeVault(level, index) {
+  const button = document.createElement("button");
+  const best = bestOf(level);
+  const perfect = isPerfect(level);
+  const number = index + 1;
+  button.dataset.vault = index;
+  button.textContent = i18n.number(number);
+  if (best !== null) {
+    button.className = perfect ? "is-perfect" : "is-cleared";
+    const mark = document.createElement("b");
+    mark.textContent = perfect ? "☾" : "✓";
+    button.append(mark);
+  }
+  const state = perfect
+    ? t("result.perfect")
+    : best === null ? t("campaign.open") : t("campaign.best", { drops: drops(best) });
+  button.title = t(level.name_key);
+  button.setAttribute("aria-label", t("campaign.vault", { number, name: t(level.name_key), state }));
+  return button;
+}
+
 const dayDate = () => i18n.dateOfDay(day, yearWith(day, new Date()));
 
 /** Writes every text that depends on state. Called after a change of language too. */
@@ -55,12 +105,14 @@ function describe() {
     node.textContent = t(isSoundOn() ? "action.sound_on" : "action.sound_off");
   }
   describeTitle();
+  describeCampaign();
   if (game) describeGame();
   if (ending) describeResult();
 }
 
 function describeGame() {
   const { view, level, mode } = game;
+  for (const node of document.querySelectorAll("[data-campaign-only]")) node.hidden = mode !== "campaign";
   $("vault-name").textContent = vaultName();
   $("blood-count").textContent = i18n.number(view.blood);
   $("proven").textContent = t("hud.proven", { count: view.minimum });
@@ -93,7 +145,11 @@ function describeGame() {
 function describeResult() {
   const { result, proof } = ending;
   result.name = game.mode === "daily" ? t("title.daily") : t(game.level.name_key);
-  result.date = game.mode === "daily" ? `${t("title.day", { day })}, ${dayDate()}` : "";
+  result.date = {
+    daily: () => `${t("title.day", { day })}, ${dayDate()}`,
+    campaign: () => t(`wing.${wingOf(game.index)}`),
+    tutorial: () => "",
+  }[game.mode]();
   const kind = result.perfect ? "perfect" : result.cleared ? "cleared" : "gave_up";
   $("result-screen").classList.toggle("is-perfect", result.perfect);
   $("result-title").textContent = t(`result.${kind}`);
@@ -108,7 +164,7 @@ function describeResult() {
   $("proof-source").textContent = proof.live
     ? t("proof.live", { ms: Math.max(1, Math.round(proof.ms)) })
     : t("proof.stored");
-  $("next-vault").hidden = game.mode === "daily" || game.index + 1 >= packs.tutorial.length;
+  $("next-vault").hidden = game.mode === "daily" || game.index + 1 >= packs[game.mode].length;
   if (ending.message) $("share-message").textContent = t(ending.message);
 }
 
@@ -116,7 +172,7 @@ function describeResult() {
 
 function start(mode, index = 0) {
   closeGame();
-  const level = mode === "daily" ? vaultOfDay(packs.daily, day) : packs.tutorial[index];
+  const level = mode === "daily" ? vaultOfDay(packs.daily, day) : packs[mode][index];
   const session = engine.open(level);
   game = { mode, index, level, session, view: session.view(), trail: [], undone: [], facing: 2, motion: null };
   if (mode === "daily") setQuery("day", day);
@@ -231,6 +287,7 @@ function finish() {
   if (cleared && mode === "daily") {
     remember(`best.${day}`, Math.min(view.spent, recall(`best.${day}`) ?? Infinity));
   }
+  if (cleared && mode === "campaign") recordBest(level, view.spent);
   const replay = createReplay(
     engine,
     level,
@@ -364,7 +421,13 @@ const actions = {
     show("title");
   },
   again: () => start(game.mode, game.index),
-  next: () => start("tutorial", game.index + 1),
+  next: () => start(game.mode, game.index + 1),
+  vaults() {
+    closeGame();
+    describe();
+    show("campaign");
+    $("campaign-screen").scrollTop = 0;
+  },
   about: () => show("about"),
   replay: () => ending.replay.play(),
   share: () => send(() => share(cardContent())),
@@ -384,6 +447,7 @@ function wire() {
     const button = event.target.closest("button");
     if (!button) return;
     if (button.dataset.lang) changeLanguage(button.dataset.lang).catch(fail);
+    else if (button.dataset.vault) start("campaign", Number(button.dataset.vault));
     else if (button.dataset.action) actions[button.dataset.action]();
   });
   $("play-daily").addEventListener("click", () => start("daily"));
@@ -421,13 +485,14 @@ async function boot() {
     node.append($("credits-template").content.cloneNode(true));
   }
   await i18n.useLanguage(i18n.detectLanguage());
-  const [wasm, tutorial, daily] = await Promise.all([
+  const [wasm, tutorial, daily, campaign] = await Promise.all([
     get("../game.wasm", "arrayBuffer"),
     get("../levels/tutorial.json", "json"),
     get("../levels/daily.json", "json"),
+    get("../levels/campaign.json", "json"),
   ]);
   engine = await loadEngine(wasm);
-  packs = { tutorial, daily };
+  packs = { tutorial, daily, campaign };
   day = chosenDay(location.search, new Date());
   wire();
   describe();

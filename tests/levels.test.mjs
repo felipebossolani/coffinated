@@ -4,7 +4,7 @@ import test from "node:test";
 import { DIR, decodeSteps } from "../web/src/engine.js";
 import { engine, exists, readJson } from "./support.mjs";
 
-const packs = ["tutorial", "daily"].filter((name) => exists(`web/levels/${name}.json`));
+const packs = ["tutorial", "daily", "campaign"].filter((name) => exists(`web/levels/${name}.json`));
 
 function play(level, steps, margin) {
   const session = engine.open({ ...level, margin });
@@ -41,15 +41,16 @@ for (const name of packs) {
       const rows = level.split("\n");
       assert.ok(rows[0].length <= 9 && rows.length <= 11);
       const coffins = [...level].filter((tile) => "cb".includes(tile)).length;
-      assert.ok(coffins >= (name === "daily" ? 2 : 1) && coffins <= 4);
+      assert.ok(coffins >= (name === "tutorial" ? 1 : 2) && coffins <= 4);
       assert.ok(margin >= 2);
     }
   });
 }
 
-test("Should_HaveOneDistinctVaultPerDay_When_ShippingTheDailyPack", { skip: !packs.includes("daily") }, () => {
-  const pack = readJson("web/levels/daily.json");
-  assert.deepEqual(pack.map((level) => level.day), Array.from({ length: 366 }, (_, i) => i + 1));
+test("Should_HaveNoRepeatedVault_When_ComparingEveryPack", () => {
+  const daily = readJson("web/levels/daily.json");
+  const pack = packs.flatMap((name) => readJson(`web/levels/${name}.json`));
+  assert.deepEqual(daily.map((level) => level.day), Array.from({ length: 366 }, (_, i) => i + 1));
   const turn = (rows) => [...rows[0]].map((_, x) => rows.map((row) => row[x]).reverse().join(""));
   const same = ({ level }) => {
     let rows = level.split("\n");
@@ -61,6 +62,15 @@ test("Should_HaveOneDistinctVaultPerDay_When_ShippingTheDailyPack", { skip: !pac
     return views.sort()[0];
   };
   assert.equal(new Set(pack.map(same)).size, pack.length);
+});
+
+test("Should_GetHarderAndChangeColorByWing_When_FollowingTheCampaign", () => {
+  const campaign = readJson("web/levels/campaign.json");
+  assert.equal(campaign.length, 40);
+  campaign.forEach((level, index) => {
+    assert.equal(level.palette, Math.floor(index / 8));
+    if (index > 0) assert.ok(level.score >= campaign[index - 1].score);
+  });
 });
 
 test("Should_GiveTheDropBack_When_APushIsUndone", () => {
