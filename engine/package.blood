@@ -1,0 +1,10 @@
+/// The rules, the solver and the generator. Freestanding: no host access and no WASM imports.
+Package {
+    name: "coffinated"
+    src: "."
+    entry: "coffinated.wasm.root"
+    deps: [Dep { name: "verify", source: .Blood, caps: [] }]
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["cof_*"] }
+}

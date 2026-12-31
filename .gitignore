@@ -1,0 +1,13 @@
+# Blood stores and build output
+.blood/
+build/
+
+# Browser checks: screenshots and temporary browser profiles
+.shots/
+
+# Local
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log
